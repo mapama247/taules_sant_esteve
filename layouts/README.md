@@ -6,6 +6,10 @@ everyone and on every device.
 
 ## Adding a layout
 
+The easy way: in the planner, click "connecta amb GitHub" once (see the main README for the token), then **Desa** commits layouts here by itself.
+
+By hand:
+
 1. In the planner, give the layout a name (for example "Nadal 2026") and click
    **⬇ Exportar**. The browser downloads a file such as `nadal-2026.json`.
 2. Put that file in this folder: on github.com, open `layouts/`, then

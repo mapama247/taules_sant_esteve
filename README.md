@@ -7,7 +7,7 @@ A drag-and-drop planner for arranging lunch tables in the living room, for big f
 ## How to use it
 
 - Drag a table from **Add elements** into the room, or click one to drop it in the first free spot.
-- On a first visit the room already holds the TV cabinet (a 120 × 60 cm piece of furniture) against the right wall, above the fireplace. It's ordinary furniture: move it, resize it, or delete it if it has been taken out. The starting layout is `DEFAULT_LAYOUT` at the top of `app.js`.
+- On a first visit the room already holds the usual furniture: the TV cabinet (120 × 60 cm) against the right wall, above the fireplace, and a 160 × 45 cm piece along the top wall. **Buida-ho tot** puts them back in place. They're ordinary furniture: move, resize or delete them if they have been taken out. The starting layout is `DEFAULT_LAYOUT` at the top of `app.js`.
 - **Taula plegable ikea** is the default table (its size and seats are set under *Mides dels elements*). **Taula personalitzada** is a table with its own length × width and seats per long and short side, typed in before adding it; changing the default table size doesn't affect it.
 - **Custom furniture** (dark grey) is for anything else that takes up floor space, like a sideboard or a plant. Type its width × length (60 × 60 cm by default), then add it the same way. It has no seats, may stand against a wall, and blocks any chair that would end up where it is. Double-click a piece in the room to change its size; it stays centred where it is.
 - Drag tables to move them; they follow the mouse freely, to the centimetre. Group pushes tables together with no gaps.
@@ -32,9 +32,12 @@ Table size, seats per side, walkway margin, chair depth and door clearance can b
 
 ## Keeping layouts for next year
 
-**Desa** saves a layout in this browser only. To keep one for good, and for everyone, click **⬇ Exportar** and add the downloaded `.json` file to the [`layouts/`](layouts/) folder of this repo. Every file there appears in the **Desades…** list under "Al repositori (per a tothom)". On GitHub Pages the site finds the files through the GitHub API (so the repo must be public); locally it reads the folder listing of the dev server. See [`layouts/README.md`](layouts/README.md).
+Layouts in the repo's [`layouts/`](layouts/) folder appear in the **Desades…** list under "Al repositori (per a tothom)", for everyone on every device. There are two ways to put one there:
 
-The room's default dimensions were measured in the room: 410 × 695 cm, with a 70 cm deep fireplace and shelf block along the right wall that starts 370 cm from the top wall (135 cm below the right door). The door and window positions are set in `DOORS` and `WINDOWS` at the top of `app.js`. Tick "Wall measurements" to see them as measured chains along the left and right walls (door widths, window widths, the fireplace, and the gaps between them). Each door's yellow zone is the quarter circle its leaf sweeps when it opens. Untick "Door clearance" when the doors will stay shut or fully open for the day: the zones are then ignored and chairs in them count again (blue).
+- **Desa, connected to GitHub.** Click "connecta amb GitHub" under the buttons and paste a GitHub token. From then on, **Desa** commits the layout straight to `layouts/<name>.json` (saving again under the same name updates it). The token is kept only in that browser; "desconnecta" forgets it. To make one: GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token, with *Repository access: Only select repositories* → this repo, and *Permissions → Contents: Read and write*.
+- **Exportar** downloads the layout as a `.json` file to upload into `layouts/` by hand.
+
+Without a connection, **Desa** saves only in the current browser. The site finds the files through the GitHub API, so the repo must be public. New layouts are listed straight away in the browser that saved them, and for everyone else once GitHub Pages has redeployed (a minute or two).
 
 ## Hosting
 

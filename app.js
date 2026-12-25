@@ -43,10 +43,11 @@
     { wall: 'left', from: 445, to: 660 },   // onto the terrace: 215 cm long, 35 cm above the bottom wall
   ];
 
-  // What a first-time visitor finds in the room: the TV cabinet, which is
+  // What a first-time visitor finds in the room: the furniture that is
   // usually there. It can be moved or deleted like any other element.
   const DEFAULT_LAYOUT = [
     { kind: 'f', w: 120, h: 60, rot: 1, x: 345, y: 245 }, // TV cabinet: against the right wall, above the fireplace
+    { kind: 'f', w: 160, h: 45, rot: 0, x: 125, y: 6 },   // 160 × 45 piece along the top wall
   ];
 
   const GRID = 5;            // search step when looking for a free spot
@@ -617,20 +618,62 @@
     }));
   }
 
-  function loadInitial() {
-    const m = location.hash.match(/^#l=(.+)$/);
-    if (m) {
-      try {
-        const data = JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1])))));
-        S = { ...DEFAULTS, ...fixSettings(data.s) };
-        tables = sanitizeTables((data.t || []).map((a) => ({ x: a[0], y: a[1], rot: a[2], g: a[3], ...(a.length >= 6 && typeof a[5] === 'number' ? { kind: 'f', w: a[4], h: a[5], a: a[6] } : { a: a[4], nc: a[5], ...(Array.isArray(a[6]) ? { tl: a[6][0], tw: a[6][1], sl: a[6][2], ss: a[6][3] } : {}) }) })));
-        history.replaceState(null, '', location.pathname + location.search);
-        toast('S’ha carregat la distribució compartida');
-        nextId = tables.length + 1;
-        save();
-        return;
-      } catch (e) { console.warn('Bad share link', e); }
+  /* ---------- share links ----------
+     #z=… : JSON, deflate-compressed, base64url (current links)
+     #j=… : the same JSON, uncompressed, base64url (when that's shorter)
+     #l=… : old links, with every setting (still read)
+     The JSON is { s: settings that differ from the defaults, t: elements }. */
+  const b64url = (bytes) => { let bin = ''; bytes.forEach((b) => { bin += String.fromCharCode(b); }); return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+  const unb64url = (str) => Uint8Array.from(atob(str.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+  const pipe = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+  // settings that only fill the palette inputs, or the fixed room: never shared
+  const NOT_SHARED = ['furnW', 'furnL', 'ctL', 'ctW', 'ctSL', 'ctSS', 'roomW', 'roomL', 'nicheW', 'nicheFrom'];
+
+  function shareData() {
+    const s = {};
+    for (const k of Object.keys(DEFAULTS)) {
+      if (NOT_SHARED.includes(k) || JSON.stringify(S[k]) === JSON.stringify(DEFAULTS[k])) continue;
+      s[k] = S[k];
     }
+    return { ...(Object.keys(s).length ? { s } : {}), t: tables.map((t) => (isFurn(t) ? [round1(t.x), round1(t.y), t.rot, t.g || 0, t.w, t.h, ...(t.a ? [t.a] : [])]
+      : isCustom(t) ? [round1(t.x), round1(t.y), t.rot, t.g || 0, t.a || 0, t.nc || null, [t.tl, t.tw, t.sl, t.ss]]
+      : t.nc ? [round1(t.x), round1(t.y), t.rot, t.g || 0, t.a || 0, t.nc]
+      : t.a ? [round1(t.x), round1(t.y), t.rot, t.g || 0, t.a] : t.g ? [round1(t.x), round1(t.y), t.rot, t.g] : [round1(t.x), round1(t.y), t.rot])) };
+  }
+
+  async function shareHash() {
+    const raw = new TextEncoder().encode(JSON.stringify(shareData()));
+    const plain = 'j=' + b64url(raw);
+    if (typeof CompressionStream === 'undefined') return plain;
+    try {
+      const z = 'z=' + b64url(await pipe(raw, new CompressionStream('deflate-raw')));
+      return z.length < plain.length ? z : plain;
+    } catch (e) { return plain; }
+  }
+
+  // the shared data in the address, or null
+  async function readShareHash() {
+    const m = location.hash.match(/^#([lzj])=(.+)$/);
+    if (!m) return null;
+    try {
+      if (m[1] === 'l') return JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[2])))));
+      const bytes = unb64url(m[2]);
+      const json = m[1] === 'z' ? await pipe(bytes, new DecompressionStream('deflate-raw')) : bytes;
+      return JSON.parse(new TextDecoder().decode(json));
+    } catch (e) { console.warn('Bad share link', e); return null; }
+  }
+
+  function applyShared(data) {
+    S = { ...DEFAULTS, ...fixSettings(data.s) };
+    tables = sanitizeTables((data.t || []).map((a) => ({ x: a[0], y: a[1], rot: a[2], g: a[3], ...(a.length >= 6 && typeof a[5] === 'number' ? { kind: 'f', w: a[4], h: a[5], a: a[6] } : { a: a[4], nc: a[5], ...(Array.isArray(a[6]) ? { tl: a[6][0], tw: a[6][1], sl: a[6][2], ss: a[6][3] } : {}) }) })));
+    nextId = tables.length + 1;
+    sel = new Set();
+    history.replaceState(null, '', location.pathname + location.search);
+    save();
+    toast('S’ha carregat la distribució compartida');
+  }
+
+  function loadInitial() {
     try {
       const data = JSON.parse(localStorage.getItem(LS_STATE) || 'null');
       if (data) {
@@ -668,12 +711,19 @@
 
   // The file names in layouts/: from the GitHub API on GitHub Pages, or from
   // the folder listing of a local server.
-  async function listRepoFiles() {
+  // The repo the site is published from: from the github.io address, or this
+  // one when the page runs elsewhere (e.g. locally).
+  function ghRepo() {
     const gh = location.hostname.match(/^([^.]+)\.github\.io$/i);
-    if (gh) {
-      const first = location.pathname.split('/').filter(Boolean)[0];
-      const repo = first && !first.includes('.') ? first : `${gh[1]}.github.io`;
-      const r = await fetch(`https://api.github.com/repos/${gh[1]}/${repo}/contents/layouts`);
+    if (!gh) return { owner: 'mapama247', repo: 'taules_sant_esteve', pages: false };
+    const first = location.pathname.split('/').filter(Boolean)[0];
+    return { owner: gh[1], repo: first && !first.includes('.') ? first : `${gh[1]}.github.io`, pages: true };
+  }
+
+  async function listRepoFiles() {
+    const { owner, repo, pages } = ghRepo();
+    if (pages) {
+      const r = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/layouts`);
       if (!r.ok) return [];
       return (await r.json()).filter((f) => f.type === 'file' && /\.json$/i.test(f.name)).map((f) => f.name);
     }
@@ -699,6 +749,63 @@
       repoLayouts = found;
       refreshLayoutList();
     } catch (e) { console.warn('Could not read layouts/', e); }
+  }
+
+  /* ---------- saving straight to the repo ----------
+     With a GitHub token (fine-grained, this repo only, Contents: read and write)
+     kept in this browser, Desa commits the layout to layouts/<name>.json through
+     the GitHub API. Without one, Desa only saves in this browser. */
+  const LS_GH = 'taules.github.token';
+  const ghToken = () => localStorage.getItem(LS_GH) || '';
+
+  async function ghApi(path, opts = {}) {
+    const { owner, repo } = ghRepo();
+    const r = await fetch(`https://api.github.com/repos/${owner}/${repo}${path}`, {
+      ...opts,
+      headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${ghToken()}`, ...(opts.headers || {}) },
+    });
+    return r;
+  }
+
+  // UTF-8 text -> base64, as the contents API wants
+  const b64 = (text) => { let bin = ''; new TextEncoder().encode(text).forEach((b) => { bin += String.fromCharCode(b); }); return btoa(bin); };
+
+  async function saveToRepo(name, data) {
+    const file = slug(name) + '.json';
+    const path = `/contents/layouts/${encodeURIComponent(file)}`;
+    const cur = await ghApi(path); // an existing file needs its sha to be replaced
+    const sha = cur.ok ? (await cur.json()).sha : undefined;
+    if (!cur.ok && cur.status !== 404) throw new Error(cur.status);
+    const r = await ghApi(path, {
+      method: 'PUT',
+      body: JSON.stringify({ message: `${sha ? 'Actualitza' : 'Afegeix'} la distribució «${name}»`, content: b64(JSON.stringify(data, null, 2) + '\n'), ...(sha ? { sha } : {}) }),
+    });
+    if (!r.ok) throw new Error(r.status);
+    return { file, updated: !!sha };
+  }
+
+  function refreshGhStatus() {
+    const el = $('#ghStatus');
+    if (!el) return;
+    el.innerHTML = ghToken()
+      ? '✔ <b>Desa</b> guarda al repositori de GitHub · <a href="#" id="ghOff">desconnecta</a>'
+      : '<b>Desa</b> guarda només en aquest navegador · <a href="#" id="ghOn">connecta amb GitHub</a>';
+  }
+
+  async function connectGitHub() {
+    const t = (prompt('Enganxa un token de GitHub amb permís d’escriptura a aquest repositori (Contents: Read and write). Es guarda només en aquest navegador.') || '').trim();
+    if (!t) return;
+    localStorage.setItem(LS_GH, t);
+    try {
+      const r = await ghApi('');
+      const info = r.ok ? await r.json() : null;
+      if (!info || !(info.permissions && info.permissions.push)) throw new Error(r.status);
+      toast('Connectat: ara Desa guarda al repositori');
+    } catch (e) {
+      localStorage.removeItem(LS_GH);
+      toast('Aquest token no pot escriure al repositori');
+    }
+    refreshGhStatus();
   }
 
   // file name for an exported layout: "Nadal 2026" -> "nadal-2026.json"
@@ -1337,15 +1444,39 @@
   $('#btnUndo').onclick = undo;
   $('#btnRedo').onclick = redo;
   $('#btnClear').onclick = () => {
-    if (!tables.length || !confirm('Vols treure totes les taules i mobles? (Ho pots desfer.)')) return;
+    // back to the empty room: everything goes except the usual furniture,
+    // which returns to its place (DEFAULT_LAYOUT)
+    const start = sanitizeTables(DEFAULT_LAYOUT);
+    const same = JSON.stringify(tables.map(specOf).concat(tables.map((t) => [t.x, t.y])))
+      === JSON.stringify(start.map(specOf).concat(start.map((t) => [t.x, t.y])));
+    if (same || !confirm('Vols treure totes les taules i mobles? Els mobles fixos tornen al seu lloc. (Ho pots desfer.)')) return;
     const before = snapshot();
-    tables = []; sel = new Set();
+    tables = start; nextId = tables.length + 1; sel = new Set();
     commit(before); render();
   };
 
-  $('#btnSave').onclick = () => {
+  const layoutFile = (name) => ({ app: 'taules-sant-esteve', v: 3, name, saved: new Date().toISOString().slice(0, 10), seats: analyse().total, S: fixSettings(S), tables });
+
+  $('#btnSave').onclick = async () => {
     const name = $('#layoutName').value.trim();
     if (!name) { $('#layoutName').focus(); toast('Escriu primer un nom per a la distribució'); return; }
+    if (ghToken()) {
+      const file = slug(name) + '.json';
+      if (repoLayouts[file] && !confirm(`Vols sobreescriure «${repoLayouts[file].name}» al repositori?`)) return;
+      const btn = $('#btnSave');
+      btn.disabled = true;
+      toast('Desant al repositori…');
+      try {
+        const data = layoutFile(name);
+        await saveToRepo(name, data);
+        repoLayouts[file] = { name, S: data.S, tables: JSON.parse(JSON.stringify(tables)), seats: data.seats };
+        refreshLayoutList('r:' + file);
+        toast(`S’ha desat «${name}» al repositori`);
+      } catch (e) {
+        toast(String(e.message) === '401' ? 'El token de GitHub ja no és vàlid: torna a connectar' : 'No s’ha pogut desar al repositori');
+      } finally { btn.disabled = false; }
+      return;
+    }
     const layouts = getLayouts();
     if (layouts[name] && !confirm(`Vols sobreescriure la distribució desada «${name}»?`)) return;
     layouts[name] = { tables, S, seats: analyse().total, saved: Date.now() };
@@ -1378,8 +1509,7 @@
   $('#btnExport').onclick = () => {
     const name = $('#layoutName').value.trim();
     if (!name) { $('#layoutName').focus(); toast('Escriu primer un nom per a la distribució'); return; }
-    const keepS = fixSettings(S); // the room is fixed, so it isn't stored
-    const data = { app: 'taules-sant-esteve', v: 3, name, saved: new Date().toISOString().slice(0, 10), seats: analyse().total, S: keepS, tables };
+    const data = layoutFile(name); // the room is fixed, so it isn't stored
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json' }));
     const a = document.createElement('a');
     a.href = url; a.download = slug(name) + '.json';
@@ -1389,12 +1519,7 @@
   };
 
   $('#btnShare').onclick = async () => {
-    const data = { s: S, t: tables.map((t) => (isFurn(t) ? [round1(t.x), round1(t.y), t.rot, t.g || 0, t.w, t.h, ...(t.a ? [t.a] : [])]
-      : isCustom(t) ? [round1(t.x), round1(t.y), t.rot, t.g || 0, t.a || 0, t.nc || null, [t.tl, t.tw, t.sl, t.ss]]
-      : t.nc ? [round1(t.x), round1(t.y), t.rot, t.g || 0, t.a || 0, t.nc]
-      : t.a ? [round1(t.x), round1(t.y), t.rot, t.g || 0, t.a] : t.g ? [round1(t.x), round1(t.y), t.rot, t.g] : [round1(t.x), round1(t.y), t.rot])) };
-    const enc = encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(data)))));
-    const url = `${location.origin}${location.pathname}#l=${enc}`;
+    const url = `${location.origin}${location.pathname}#${await shareHash()}`;
     try { await navigator.clipboard.writeText(url); toast('Enllaç copiat al porta-retalls'); }
     catch (e) { prompt('Copia aquest enllaç:', url); }
   };
@@ -1428,7 +1553,26 @@
   bindSettings();
   refreshLayoutList();
   render();
+  // a share link in the address replaces the stored layout (read async: it may be compressed)
+  const fromLink = async () => {
+    const data = await readShareHash();
+    if (!data) return;
+    const before = snapshot();
+    applyShared(data);
+    bindSettings();
+    commit(before); render(); // undo goes back to what was here before
+  };
+  fromLink();
+  window.addEventListener('hashchange', fromLink);
   loadRepoLayouts();
+  refreshGhStatus();
+  $('#ghStatus').addEventListener('click', (e) => {
+    const a = e.target.closest('a');
+    if (!a) return;
+    e.preventDefault();
+    if (a.id === 'ghOn') connectGitHub();
+    else if (a.id === 'ghOff' && confirm('Vols desconnectar GitHub en aquest navegador? Desa tornarà a guardar només aquí.')) { localStorage.removeItem(LS_GH); refreshGhStatus(); }
+  });
   window.addEventListener('resize', () => render());
 
   // exposed for debugging in the console
