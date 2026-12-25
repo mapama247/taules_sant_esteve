@@ -1425,15 +1425,25 @@
     feW.value = t.rot ? t.h : t.w;
     feL.value = t.rot ? t.w : t.h;
     render();
-    const el = svg.querySelector(`[data-id="${t.id}"]`);
-    const r = el ? el.getBoundingClientRect() : svg.getBoundingClientRect();
     feBox.hidden = false;
+    placeFurnEdit();
+    feW.focus(); feW.select();
+  }
+
+  // Put the size box next to its piece, inside the part of the screen that is
+  // visible: on phones the keyboard covers the bottom, so the box moves up.
+  function placeFurnEdit() {
+    if (!furnEdit) return;
+    const el = svg.querySelector(`[data-id="${furnEdit.id}"]`);
+    const r = el ? el.getBoundingClientRect() : svg.getBoundingClientRect();
+    const vv = window.visualViewport;
+    const top = vv ? vv.offsetTop : 0, bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
     const bw = feBox.offsetWidth, bh = feBox.offsetHeight;
     let x = r.left + r.width / 2 - bw / 2, y = r.bottom + 8;
-    if (y + bh > window.innerHeight - 8) y = r.top - bh - 8; // no room below: show it above
+    if (y + bh > bottom - 8) y = r.top - bh - 8; // no room below: show it above
+    y = Math.min(y, bottom - bh - 8);            // and never under the keyboard
     feBox.style.left = `${Math.max(8, Math.min(window.innerWidth - bw - 8, x))}px`;
-    feBox.style.top = `${Math.max(8, y)}px`;
-    feW.focus(); feW.select();
+    feBox.style.top = `${Math.max(top + 8, y)}px`;
   }
 
   function applyFurnEdit() {
@@ -1463,7 +1473,12 @@
   feBox.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); closeFurnEdit(); }
   });
-  window.addEventListener('resize', closeFurnEdit);
+  // The phone keyboard opening resizes the window: move the box, don't close it.
+  window.addEventListener('resize', placeFurnEdit);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', placeFurnEdit);
+    window.visualViewport.addEventListener('scroll', placeFurnEdit);
+  }
 
   /* ---------- keyboard ---------- */
 
@@ -1646,7 +1661,7 @@
     if (a.id === 'ghOn') connectGitHub();
     else if (a.id === 'ghOff' && confirm('Vols desconnectar GitHub en aquest navegador? Desa tornarà a guardar només aquí.')) { localStorage.removeItem(LS_GH); refreshGhStatus(); }
   });
-  window.addEventListener('resize', () => render());
+  window.addEventListener('resize', () => { render(); placeFurnEdit(); });
 
   // exposed for debugging in the console
   window.planner = { get tables() { return tables; }, get settings() { return S; }, analyse };

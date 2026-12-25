@@ -247,6 +247,8 @@ label.check { display: flex; align-items: center; gap: .45rem; font-size: .88rem
     overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
   /* a finger on a palette card scrolls the panel; a tap still adds the element */
   .pal-item { touch-action: pan-y; }
+  /* 16px inputs: phones don't zoom the page in when the size box gets focus */
+  #furnEdit input { font-size: 16px; }
   .brand .sub { display: none; }
   #counter .num { font-size: 1.6rem; }
   #counter { position: static; transform: none; } /* phones: keep it beside the title */
