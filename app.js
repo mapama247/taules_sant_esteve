@@ -933,10 +933,83 @@
     return `<g class="dims">${out}</g>`;
   }
 
+  /* ---------- two-finger zoom (touch screens) ----------
+     Pinch to zoom in on the map and move two fingers to pan. It never zooms
+     out past the whole room (the default view), nor pans beyond it. */
+  let view = null; // the visible part of the plan { x, y, w, h } in cm; null = the whole room
+  const MAX_ZOOM = 5;
+  const fullView = () => ({ x: -PADX, y: -PAD, w: S.roomW + 2 * PADX, h: S.roomL + 2 * PAD });
+  const touches = new Map(); // fingers on the map: pointerId -> { x, y }
+  let pinch = null;
+
+  // the plan point under a screen point, for a given view (the SVG keeps its aspect ratio, centred)
+  function fit(v) {
+    const R = svg.getBoundingClientRect();
+    const k = Math.min(R.width / v.w, R.height / v.h);
+    return { k, ox: R.left + (R.width - v.w * k) / 2, oy: R.top + (R.height - v.h * k) / 2 };
+  }
+  const fingers = () => [...touches.values()];
+  const midOf = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) || 1;
+
+  function startPinch() {
+    // a second finger: whatever the first one started is undone
+    if (drag) { restore(drag.before); drag = null; }
+    if (spin) { restore(spin.before); spin = null; }
+    marquee = null; dragCTM = null; lastTap = { id: null, time: 0 };
+    const [a, b] = fingers();
+    const v = view || fullView(), f = fit(v), m = midOf(a, b);
+    pinch = { d0: gap(a, b), w0: v.w, P: { x: v.x + (m.x - f.ox) / f.k, y: v.y + (m.y - f.oy) / f.k } };
+    render();
+  }
+
+  function movePinch() {
+    const [a, b] = fingers();
+    const full = fullView(), m = midOf(a, b);
+    const w = Math.min(full.w, Math.max(full.w / MAX_ZOOM, pinch.w0 * pinch.d0 / gap(a, b)));
+    if (w >= full.w - 0.5) { view = null; render(); return; }
+    const h = w * full.h / full.w;
+    const f = fit({ x: 0, y: 0, w, h });
+    // keep the plan point that was under the fingers' midpoint under it
+    const x = pinch.P.x - (m.x - f.ox) / f.k, y = pinch.P.y - (m.y - f.oy) / f.k;
+    view = {
+      x: Math.min(full.x + full.w - w, Math.max(full.x, x)),
+      y: Math.min(full.y + full.h - h, Math.max(full.y, y)),
+      w, h,
+    };
+    render();
+  }
+
+  svg.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch') return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2) { e.stopImmediatePropagation(); e.preventDefault(); startPinch(); }
+    else if (touches.size > 2) e.stopImmediatePropagation();
+  }, true);
+  window.addEventListener('pointermove', (e) => {
+    if (!touches.has(e.pointerId)) return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch) { e.stopImmediatePropagation(); if (touches.size >= 2) movePinch(); }
+  }, true);
+  const liftFinger = (e) => {
+    if (!touches.delete(e.pointerId)) return;
+    if (pinch) {
+      e.stopImmediatePropagation();
+      if (touches.size < 2) pinch = null; // the finger left on the screen does nothing until lifted
+    }
+  };
+  window.addEventListener('pointerup', liftFinger, true);
+  window.addEventListener('pointercancel', liftFinger, true);
+  // printing / saving as PDF always shows the whole room
+  let viewBeforePrint = null;
+  window.addEventListener('beforeprint', () => { viewBeforePrint = view; view = null; render(); });
+  window.addEventListener('afterprint', () => { view = viewBeforePrint; render(); });
+
   function render() {
     const W = S.roomW, L = S.roomL;
     const A = analyse();
-    svg.setAttribute('viewBox', `${-PADX} ${-PAD} ${W + 2 * PADX} ${L + 2 * PAD}`);
+    const vb = view || fullView();
+    svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
 
     const parts = [];
     parts.push(`<defs>

@@ -15,6 +15,7 @@ A drag-and-drop planner for arranging lunch tables in the living room, for big f
 - Select several tables with Ctrl- or Shift-click, by dragging a box on the empty floor, or with Ctrl+A. Dragging any selected table moves the whole group, and rotate, duplicate, delete and the arrow keys apply to all of them.
 - **Group** (Ctrl+G) pushes the selected tables together so they touch, with no gaps, and joins them into one unit: clicking any of them selects the whole group, so it moves, rotates, duplicates and deletes like a single big table. **Ungroup** (Ctrl+Shift+G) splits it again. A faint dashed outline shows each group.
 - **R** or double-click rotates a table, **Del** deletes it, the arrow keys nudge it (hold Shift for 10 cm). You can also drag a table out of the room to delete it.
+- On a phone or tablet, pinch the plan with two fingers to zoom in (up to 5×) and move both fingers to pan. Zooming out stops at the whole room.
 - The counter in the top-right corner shows how many people fit.
 
 ## Seat counting
