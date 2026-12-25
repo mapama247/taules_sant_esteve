@@ -1,0 +1,1436 @@
+(() => {
+  'use strict';
+
+  /* ------------------------------------------------------------------
+   * Configuration. All lengths are in centimetres.
+   * Room coordinates: origin at the top-left inside corner of the room
+   * (the corner next to the "Distribuidor" opening), x to the right,
+   * y down towards the window, same orientation as the paper plan.
+   * ------------------------------------------------------------------ */
+  const DEFAULTS = {
+    tableL: 180,       // table length
+    tableW: 74,        // table width
+    seatsLong: 3,      // people per long side
+    seatsShort: 1,     // people per short side
+    margin: 45,        // walkway along the walls: tables and chairs must stay out of it (while shown)
+    chairDepth: 45,    // space a seated person needs behind the table edge
+    chairSize: 34,     // size of the square chair drawn on the plan (display only)
+    showChairs: true,
+    furnW: 60,         // default size of a new custom furniture piece
+    furnL: 60,
+    ctL: 160,          // default size and seats of a new custom table
+    ctW: 80,
+    ctSL: 3,
+    ctSS: 2,
+    showMargin: true,  // draw the red walkway band
+    showDoors: true,   // draw the yellow door clearance zones
+    showDims: true,    // measurement chains along the walls
+    roomW: 410,        // inside width (left wall to right wall), measured
+    roomL: 695,        // inside length (top wall to window wall), measured
+    nicheW: 70,        // depth of the fireplace + built-in shelves on the right wall
+    nicheFrom: 370,    // where that block starts, measured from the top wall (135 cm below the right door)
+  };
+
+  // Openings, measured along the wall from the top (left/right walls) or left (top/bottom).
+  // Each door swings into the room; its leaf is as wide as the opening.
+  // Both are hinged at the end nearest the top wall ('from'); that never changes.
+  const DOORS = [
+    { wall: 'left', from: 35, to: 120, label: 'al rebedor' }, // 35 cm below the top wall, 85 cm wide
+    { wall: 'right', from: 150, to: 235, label: 'al passadís' },
+  ];
+  const WINDOWS = [
+    { wall: 'bottom', from: 35, to: 295 },  // 260 cm wide: 35 cm from the left wall, 45 cm from the fireplace
+    { wall: 'left', from: 445, to: 660 },   // onto the terrace: 215 cm long, 35 cm above the bottom wall
+  ];
+
+  // What a first-time visitor finds in the room: the TV cabinet, which is
+  // usually there. It can be moved or deleted like any other element.
+  const DEFAULT_LAYOUT = [
+    { kind: 'f', w: 120, h: 60, rot: 1, x: 345, y: 245 }, // TV cabinet: against the right wall, above the fireplace
+  ];
+
+  const GRID = 5;            // search step when looking for a free spot
+  const PAD = 38;            // svg padding above and below the room (room for the rulers)
+  const PADX = 70;           // padding at the sides, wide enough for the wall measurements
+  const DIM_OFF = 30;        // how far outside the wall the measurement chains run
+  const WALL = 15;           // drawn wall thickness
+  const LS_STATE = 'taules.state.v1';
+  const LS_LAYOUTS = 'taules.layouts.v1';
+
+  /* ------------------------------------------------------------------ */
+
+  let S = { ...DEFAULTS };
+  let tables = [];
+  let nextId = 1;
+  let sel = new Set();   // ids of the selected tables
+  let undoStack = [];
+  let redoStack = [];
+  let drag = null;       // active table drag (one or more tables)
+  let marquee = null;    // active box selection
+  let spin = null;       // active free rotation (dragging the rotate handle)
+  let chairSel = null;   // { id, key }: a single chair picked with a double-click
+  let palPending = null; // pointer down on a palette item, not yet moved
+  let lastTap = { id: null, time: 0 };
+  let lastTotal = null;
+
+  const $ = (s) => document.querySelector(s);
+  const svg = $('#plan');
+
+  /* ---------- geometry helpers ---------- */
+
+  // Elements are tables or custom furniture (kind 'f', own w × h, no seats).
+  // A table uses the default size and seats from the settings, unless it is a
+  // custom table with its own: tl × tw cm, sl seats per long side, ss per short side.
+  const isFurn = (t) => t.kind === 'f';
+  const isCustom = (t) => !isFurn(t) && t.tl != null;
+  const tLen = (t) => (isCustom(t) ? t.tl : S.tableL);
+  const tWid = (t) => (isCustom(t) ? t.tw : S.tableW);
+  const seatsLong = (t) => (isCustom(t) ? t.sl : S.seatsLong);
+  const seatsShort = (t) => (isCustom(t) ? t.ss : S.seatsShort);
+  const dims = (t) => (isFurn(t)
+    ? (t.rot ? { w: t.h, h: t.w } : { w: t.w, h: t.h })
+    : (t.rot ? { w: tWid(t), h: tLen(t) } : { w: tLen(t), h: tWid(t) }));
+  const dimsOf = (t) => dims(t);
+  const customOf = (t) => (isCustom(t) ? { tl: t.tl, tw: t.tw, sl: t.sl, ss: t.ss } : {});
+  const specOf = (t) => ({ ...(isFurn(t) ? { kind: 'f', w: t.w, h: t.h } : {}), ...customOf(t), rot: t.rot, ...(t.a ? { a: t.a } : {}), ...(t.nc ? { nc: [...t.nc] } : {}) });
+
+  // Removed chairs are stored per table as seat keys ('top0', 'left2', …),
+  // named after the side of the unrotated footprint. When a turn relabels the
+  // sides, move the keys along: k quarter turns clockwise, labels for `rot`.
+  const SIDE_CW = { top: 'right', right: 'bottom', bottom: 'left', left: 'top' };
+  // t: the table, for its seat counts
+  const seatsOn = (t, rot, side) => Math.max(0, Math.floor(((side === 'top' || side === 'bottom') === !rot) ? seatsLong(t) : seatsShort(t)));
+  function turnChairs(nc, rot, k, t) {
+    if (!nc || !nc.length) return undefined;
+    k = ((k % 4) + 4) % 4;
+    let list = nc;
+    for (let step = 0; step < k; step++) {
+      const r = rot;
+      list = list.map((key) => {
+        const m = /^([a-z]+)(\d+)$/.exec(key);
+        if (!m) return key;
+        const side = m[1], i = Number(m[2]);
+        // top→right and bottom→left keep the order; right→bottom and left→top reverse it
+        const rev = side === 'right' || side === 'left';
+        return SIDE_CW[side] + (rev ? seatsOn(t, r, side) - 1 - i : i);
+      });
+      rot = rot ? 0 : 1;
+    }
+    return list;
+  }
+  const rectOf = (t) => { const d = dims(t); return { x: t.x, y: t.y, w: d.w, h: d.h }; };
+  const ov = (a0, a1, b0, b1) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
+  const inter = (a, b) => ov(a.x, a.x + a.w, b.x, b.x + b.w) * ov(a.y, a.y + a.h, b.y, b.y + b.h);
+  const areaOf = (r) => r.w * r.h;
+  const round1 = (v) => Math.round(v * 10) / 10;
+
+  // Free rotation: on top of its 90° turn (rot) an element may be tilted by
+  // t.a degrees (between -45 and 45) around its centre. rectOf() is the
+  // footprint before tilting; a "frame" maps between that local footprint
+  // and the room. With t.a = 0 every check below is the plain rectangle one.
+  const angOf = (t) => t.a || 0;
+  const DEG = Math.PI / 180;
+  function frame(t) {
+    const r = rectOf(t), a = angOf(t);
+    return { r, a, c: { x: r.x + r.w / 2, y: r.y + r.h / 2 }, cos: Math.cos(a * DEG), sin: Math.sin(a * DEG) };
+  }
+  const toGlobal = (f, p) => { const dx = p.x - f.c.x, dy = p.y - f.c.y; return { x: f.c.x + dx * f.cos - dy * f.sin, y: f.c.y + dx * f.sin + dy * f.cos }; };
+  const toLocal = (f, p) => { const dx = p.x - f.c.x, dy = p.y - f.c.y; return { x: f.c.x + dx * f.cos + dy * f.sin, y: f.c.y - dx * f.sin + dy * f.cos }; };
+  const corners = (r) => [{ x: r.x, y: r.y }, { x: r.x + r.w, y: r.y }, { x: r.x + r.w, y: r.y + r.h }, { x: r.x, y: r.y + r.h }];
+  const bboxPts = (ps) => {
+    const x = Math.min(...ps.map((p) => p.x)), y = Math.min(...ps.map((p) => p.y));
+    return { x, y, w: Math.max(...ps.map((p) => p.x)) - x, h: Math.max(...ps.map((p) => p.y)) - y };
+  };
+  const globalPoly = (f, r) => corners(r).map((p) => toGlobal(f, p));
+  const rectIn = (f, r, g) => corners(r).map((p) => toLocal(g, toGlobal(f, p))); // f-local rect as a polygon in g-local coords
+  const aligned = (deg) => { const m = ((deg % 90) + 90) % 90; return m < 0.01 || m > 89.99; };
+  const oddTurn = (deg) => Math.abs(Math.round(deg / 90)) % 2 === 1;
+  const aabbOf = (t) => (angOf(t) ? bboxPts(globalPoly(frame(t), rectOf(t))) : rectOf(t));
+  const shrink = (r, d) => ({ x: r.x + d, y: r.y + d, w: Math.max(0, r.w - 2 * d), h: Math.max(0, r.h - 2 * d) });
+  const inRects = (rects, p) => rects.some((q) => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h);
+  function inPoly(ps, p) { // convex polygon
+    let sign = 0;
+    for (let i = 0; i < ps.length; i++) {
+      const a = ps[i], b = ps[(i + 1) % ps.length];
+      const c = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+      if (Math.abs(c) < 1e-9) continue;
+      if (sign && Math.sign(c) !== sign) return false;
+      sign = Math.sign(c);
+    }
+    return true;
+  }
+  function polysIntersect(A, B) { // separating axis test for convex polygons
+    for (const P of [A, B]) for (let i = 0; i < P.length; i++) {
+      const a = P[i], b = P[(i + 1) % P.length], nx = a.y - b.y, ny = b.x - a.x;
+      const pa = A.map((p) => p.x * nx + p.y * ny), pb = B.map((p) => p.x * nx + p.y * ny);
+      if (Math.max(...pa) <= Math.min(...pb) || Math.max(...pb) <= Math.min(...pa)) return false;
+    }
+    return true;
+  }
+  // N × N sample points of the f-local rectangle r, in room coordinates
+  function samples(f, r, N = 12) {
+    const out = [];
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) out.push(toGlobal(f, { x: r.x + (i + 0.5) * r.w / N, y: r.y + (j + 0.5) * r.h / N }));
+    return out;
+  }
+
+  // The room floor shrunk by m on every wall (including the fireplace block),
+  // as a list of non-overlapping rectangles.
+  function regionRects(m) {
+    const W = S.roomW, L = S.roomL;
+    const nw = Math.min(Math.max(S.nicheW, 0), W);
+    const nf = Math.min(Math.max(S.nicheFrom, 0), L);
+    const rects = [];
+    if (nw <= 0 || nf >= L) {
+      rects.push({ x: m, y: m, w: W - 2 * m, h: L - 2 * m });
+    } else {
+      rects.push({ x: m, y: m, w: W - 2 * m, h: nf - 2 * m });
+      const y0 = Math.max(m, nf - m);
+      rects.push({ x: m, y: y0, w: W - nw - 2 * m, h: L - m - y0 });
+    }
+    return rects.filter((r) => r.w > 0 && r.h > 0);
+  }
+
+  const insideFrac = (r, rects) => {
+    const a = areaOf(r);
+    if (a <= 0) return 1;
+    return rects.reduce((s, rr) => s + inter(r, rr), 0) / a;
+  };
+
+  // Door swing zones: a quarter disc centred on the hinge, radius = door width.
+  // qx/qy give the quadrant the door sweeps into (+1 = towards larger x/y).
+  function doorZones() {
+    const W = S.roomW, L = S.roomL;
+    return DOORS.map((o, i) => {
+      const R = o.to - o.from;
+      const atEnd = o.hinge === 'end';
+      const along = atEnd ? o.to : o.from, dir = atEnd ? -1 : 1;
+      switch (o.wall) {
+        case 'left': return { cx: 0, cy: along, R, qx: 1, qy: dir, vertical: true };
+        case 'right': return { cx: W, cy: along, R, qx: -1, qy: dir, vertical: true };
+        case 'top': return { cx: along, cy: 0, R, qx: dir, qy: 1, vertical: false };
+        default: return { cx: along, cy: L, R, qx: dir, qy: -1, vertical: false };
+      }
+    });
+  }
+
+  const doorBox = (z) => ({ x: z.qx > 0 ? z.cx : z.cx - z.R, y: z.qy > 0 ? z.cy : z.cy - z.R, w: z.R, h: z.R });
+
+  // Does rectangle r reach into the door swing by more than `tol` cm?
+  function hitsDoor(r, z, tol = 0.5) {
+    const box = doorBox(z);
+    const c = { x: Math.max(r.x, box.x), y: Math.max(r.y, box.y) };
+    const c2 = { x: Math.min(r.x + r.w, box.x + box.w), y: Math.min(r.y + r.h, box.y + box.h) };
+    if (c2.x - c.x <= tol || c2.y - c.y <= tol) return false;
+    const nx = Math.max(c.x, Math.min(z.cx, c2.x)), ny = Math.max(c.y, Math.min(z.cy, c2.y));
+    return Math.hypot(nx - z.cx, ny - z.cy) < z.R - tol;
+  }
+
+  // Fraction of rectangle r inside the door swing (sampled).
+  function doorFrac(r, z) {
+    if (!hitsDoor(r, z, 0)) return 0;
+    const N = 10;
+    let inside = 0;
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+      const px = r.x + (i + 0.5) * r.w / N, py = r.y + (j + 0.5) * r.h / N;
+      if ((px - z.cx) * z.qx >= 0 && (py - z.cy) * z.qy >= 0 && Math.hypot(px - z.cx, py - z.cy) <= z.R) inside++;
+    }
+    return inside / (N * N);
+  }
+
+  const inSwing = (z, p) => (p.x - z.cx) * z.qx >= 0 && (p.y - z.cy) * z.qy >= 0 && Math.hypot(p.x - z.cx, p.y - z.cy) <= z.R;
+
+  // the same checks for a rectangle r given in the local coordinates of frame f
+  function fracIn(f, r, rects) {
+    if (!f.a) return insideFrac(r, rects);
+    const ps = samples(f, r);
+    return ps.filter((p) => inRects(rects, p)).length / ps.length;
+  }
+  function doorFracF(f, r, z) {
+    if (!f.a) return doorFrac(r, z);
+    const ps = samples(f, r);
+    return ps.filter((p) => inSwing(z, p)).length / ps.length;
+  }
+  const hitsDoorF = (f, r, z) => (f.a ? doorFracF(f, shrink(r, 0.5), z) > 0 : hitsDoor(r, z));
+
+  // do the elements of frames fa and fb overlap by more than 2 cm?
+  function overlapsF(fa, fb) {
+    if (aligned(fb.a - fa.a)) {
+      const q = bboxPts(rectIn(fb, fb.r, fa)), r = fa.r;
+      return ov(r.x, r.x + r.w, q.x, q.x + q.w) > 2 && ov(r.y, r.y + r.h, q.y, q.y + q.h) > 2;
+    }
+    return polysIntersect(corners(shrink(fa.r, 1)), rectIn(fb, shrink(fb.r, 1), fa));
+  }
+
+  function doorPath(z) {
+    // closed leaf lies along the wall, open leaf points into the room
+    const p1 = z.vertical ? { x: z.cx, y: z.cy + z.qy * z.R } : { x: z.cx + z.qx * z.R, y: z.cy };
+    const p2 = z.vertical ? { x: z.cx + z.qx * z.R, y: z.cy } : { x: z.cx, y: z.cy + z.qy * z.R };
+    const cross = (p1.x - z.cx) * (p2.y - z.cy) - (p1.y - z.cy) * (p2.x - z.cx);
+    return { area: `M${z.cx},${z.cy}L${p1.x},${p1.y}A${z.R},${z.R} 0 0 ${cross > 0 ? 1 : 0} ${p2.x},${p2.y}Z`, leaf: p2 };
+  }
+
+  // Seat slots around a table: each long side is split into seatsLong equal
+  // slots, each short side into seatsShort. Each slot has a "chair zone": the
+  // area right outside the table edge where the person sits.
+  function seatSlots(t) {
+    if (isFurn(t)) return [];
+    const r = rectOf(t), cd = S.chairDepth;
+    const horizLong = !t.rot; // top/bottom edges are the long ones when rot = 0
+    const out = [];
+    const sides = [
+      { side: 'top', horiz: true },
+      { side: 'bottom', horiz: true },
+      { side: 'left', horiz: false },
+      { side: 'right', horiz: false },
+    ];
+    for (const sd of sides) {
+      const len = sd.horiz ? r.w : r.h;
+      const n = Math.max(0, Math.floor(sd.horiz === horizLong ? seatsLong(t) : seatsShort(t)));
+      if (!n) continue;
+      const s = len / n;
+      for (let i = 0; i < n; i++) {
+        let z;
+        if (sd.side === 'top') z = { x: r.x + i * s, y: r.y - cd, w: s, h: cd };
+        else if (sd.side === 'bottom') z = { x: r.x + i * s, y: r.y + r.h, w: s, h: cd };
+        else if (sd.side === 'left') z = { x: r.x - cd, y: r.y + i * s, w: cd, h: s };
+        else z = { x: r.x + r.w, y: r.y + i * s, w: cd, h: s };
+        out.push({ side: sd.side, horiz: sd.horiz, slot: s, zone: z, key: sd.side + i, state: 'free' });
+      }
+    }
+    return out;
+  }
+
+  // The chair square as drawn: chairSize wide, 4 cm out from the table edge,
+  // centred on its slot (local coordinates of the table, like seat.zone).
+  function chairRect(seat, r) {
+    const z = seat.zone, cs = S.chairSize, gap = 4;
+    const mx = z.x + z.w / 2 - cs / 2, my = z.y + z.h / 2 - cs / 2;
+    if (seat.side === 'top') return { x: mx, y: r.y - gap - cs, w: cs, h: cs };
+    if (seat.side === 'bottom') return { x: mx, y: r.y + r.h + gap, w: cs, h: cs };
+    if (seat.side === 'left') return { x: r.x - gap - cs, y: my, w: cs, h: cs };
+    return { x: r.x + r.w + gap, y: my, w: cs, h: cs };
+  }
+
+  // A slot is lost when another table or piece of furniture is in front of at
+  // least half of it. Returns 'joined' when it is pushed right against the
+  // edge (no chair drawn), 'blocked' when it is just too close (red chair), or null.
+  function slotCoveredBy(seat, r) {
+    const z = seat.zone;
+    const lateral = seat.horiz ? ov(z.x, z.x + z.w, r.x, r.x + r.w) : ov(z.y, z.y + z.h, r.y, r.y + r.h);
+    const depth = seat.horiz ? ov(z.y, z.y + z.h, r.y, r.y + r.h) : ov(z.x, z.x + z.w, r.x, r.x + r.w);
+    if (!(lateral >= seat.slot * 0.5 - 0.01 && depth > 0.5)) return null;
+    let gap; // distance from the table edge to the obstacle
+    if (seat.side === 'top') gap = (z.y + z.h) - (r.y + r.h);
+    else if (seat.side === 'bottom') gap = r.y - z.y;
+    else if (seat.side === 'left') gap = (z.x + z.w) - (r.x + r.w);
+    else gap = r.x - z.x;
+    return gap <= 2 ? 'joined' : 'blocked';
+  }
+
+  // slotCoveredBy for a seat of the element in frame fa and an obstacle in frame fb
+  function coveredF(seat, fa, fb) {
+    const pb = rectIn(fb, fb.r, fa);
+    if (aligned(fb.a - fa.a)) return slotCoveredBy(seat, bboxPts(pb));
+    // at an angle to each other: lost when the obstacle fills enough of the chair zone
+    const z = seat.zone, N = 8;
+    let n = 0;
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (inPoly(pb, { x: z.x + (i + 0.5) * z.w / N, y: z.y + (j + 0.5) * z.h / N })) n++;
+    return n / (N * N) > 0.15 ? 'blocked' : null;
+  }
+
+  function analyse() {
+    const inner = regionRects(S.margin);
+    const floor = regionRects(0);
+    const useMargin = S.showMargin && S.margin > 0; // hidden margin = walkway not enforced
+    const doors = S.showDoors ? doorZones() : []; // hidden door zones = door kept shut or fully open: ignore them
+    const info = tables.map((t) => { const f = frame(t); return { t, f, r: f.r, seats: seatSlots(t), warn: new Set() }; });
+
+    for (const a of info) {
+      // table placement problems
+      // furniture may stand against the walls; tables must keep the walkway free
+      // (a hidden margin is ignored: only leaving the room counts then)
+      if (fracIn(a.f, a.r, floor) < 0.999) a.warn.add('outside');
+      else if (useMargin && !isFurn(a.t) && fracIn(a.f, a.r, inner) < 0.999) a.warn.add('margin');
+      if (doors.some((dz) => hitsDoorF(a.f, a.r, dz))) a.warn.add('door');
+      // overlaps of up to 2 cm count as touching (hand-placed tables are rarely exact)
+      for (const b of info) {
+        if (b === a) continue;
+        if (overlapsF(a.f, b.f)) a.warn.add('overlap');
+      }
+
+      // seats
+      for (const seat of a.seats) {
+        if (a.t.nc && a.t.nc.includes(seat.key)) { seat.state = 'removed'; continue; } // chair taken away by hand
+        const cover = info.filter((b) => b !== a).map((b) => coveredF(seat, a.f, b.f)).filter(Boolean);
+        if (cover.length) { seat.state = cover.includes('joined') ? 'joined' : 'blocked'; continue; }
+        if (S.chairDepth > 0 && fracIn(a.f, seat.zone, floor) < 0.8) { seat.state = 'wall'; continue; }
+        if (S.chairDepth > 0 && doors.some((dz) => doorFracF(a.f, seat.zone, dz) > 0.2)) { seat.state = 'door'; continue; }
+        // a chair that visibly reaches into the walkway band is lost (judged on the chair as drawn)
+        if (S.chairDepth > 0 && useMargin && fracIn(a.f, shrink(chairRect(seat, a.r), 0.5), inner) < 0.999) { seat.state = 'margin'; continue; }
+      }
+    }
+
+    // back-to-back chairs that don't have enough room between them
+    for (const a of info) {
+      for (const sa of a.seats) {
+        if (sa.state !== 'free') continue;
+        for (const b of info) {
+          if (b === a) continue;
+          for (const sb of b.seats) {
+            if (sb.state !== 'free' && sb.state !== 'cramped') continue;
+            const rel = b.f.a - a.f.a;
+            if (!aligned(rel)) { // at an angle: cramped when the chair zones overlap noticeably
+              const pb = rectIn(b.f, sb.zone, a.f), za = sa.zone, N = 6;
+              let n = 0;
+              for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (inPoly(pb, { x: za.x + (i + 0.5) * za.w / N, y: za.y + (j + 0.5) * za.h / N })) n++;
+              if (n / (N * N) > 0.15) { sa.state = 'cramped'; break; }
+              continue;
+            }
+            if ((sb.horiz !== oddTurn(rel)) !== sa.horiz) continue;
+            const za = sa.zone, zb = (a.f.a || b.f.a) ? bboxPts(rectIn(b.f, sb.zone, a.f)) : sb.zone;
+            const depth = sa.horiz ? ov(za.y, za.y + za.h, zb.y, zb.y + zb.h) : ov(za.x, za.x + za.w, zb.x, zb.x + zb.w);
+            const lat = sa.horiz ? ov(za.x, za.x + za.w, zb.x, zb.x + zb.w) : ov(za.y, za.y + za.h, zb.y, zb.y + zb.h);
+            if (depth > 8 && lat > 10) { sa.state = 'cramped'; break; }
+          }
+          if (sa.state === 'cramped') break;
+        }
+      }
+    }
+
+    let total = 0, cramped = 0, lostWall = 0, lostDoor = 0;
+    for (const a of info) {
+      a.count = 0;
+      for (const s of a.seats) {
+        if (s.state === 'free' || s.state === 'cramped') { a.count++; total++; }
+        if (s.state === 'cramped') cramped++;
+        if (s.state === 'wall') lostWall++;
+        if (s.state === 'door') lostDoor++;
+      }
+    }
+    return { info, total, cramped, lostWall, lostDoor };
+  }
+
+  /* ---------- dragging ---------- */
+
+  // Tables follow the pointer freely, to the nearest centimetre.
+  const dragPosition = (nx, ny) => ({ x: Math.round(nx), y: Math.round(ny) });
+
+  function bbox(list) {
+    const rs = list.map(aabbOf);
+    const x = Math.min(...rs.map((r) => r.x)), y = Math.min(...rs.map((r) => r.y));
+    const x2 = Math.max(...rs.map((r) => r.x + r.w)), y2 = Math.max(...rs.map((r) => r.y + r.h));
+    return { x, y, w: x2 - x, h: y2 - y };
+  }
+
+  // box around elements in the (possibly tilted) frame of the first one
+  function selBox(list) {
+    const f0 = frame(list[0]);
+    return { f0, b: bboxPts(list.flatMap((t) => { const f = frame(t); return rectIn(f, f.r, f0); })) };
+  }
+
+  // turn t so its long axis points at `o` degrees (o = rot·90 + tilt), centred on c
+  function setOrientation(t, c, o, orig) {
+    let n = ((o % 180) + 180) % 180;
+    if (n > 135) n -= 180;
+    t.rot = n > 45 ? 1 : 0;
+    const a = round1(t.rot ? n - 90 : n);
+    if (Math.abs(a) < 0.05) delete t.a; else t.a = a;
+    if (orig && orig.nc) { // the chairs turn with the table
+      const k = Math.round((o - (orig.rot * 90 + orig.a) - angOf(t) + orig.a) / 90);
+      t.nc = turnChairs(orig.nc, orig.rot, k, t);
+    }
+    const d = dims(t);
+    t.x = round1(c.x - d.w / 2); t.y = round1(c.y - d.h / 2);
+  }
+  const rotPt = (p, c, deg) => {
+    const co = Math.cos(deg * DEG), si = Math.sin(deg * DEG), dx = p.x - c.x, dy = p.y - c.y;
+    return { x: c.x + dx * co - dy * si, y: c.y + dx * si + dy * co };
+  };
+
+  function findFreeSpot(spec) {
+    const probe = { ...spec, x: 0, y: 0 };
+    const { w, h } = dims(probe);
+    const inner = regionRects(S.margin);
+    const others = tables.map(aabbOf);
+    const tries = [S.chairDepth * 2, 0];
+    for (const gap of tries) {
+      for (let y = S.margin; y + h <= S.roomL - S.margin + 0.01; y += GRID) {
+        for (let x = S.margin; x + w <= S.roomW - S.margin + 0.01; x += GRID) {
+          const r = { x, y, w, h };
+          if (insideFrac(r, inner) < 0.999) continue;
+          const grown = { x: x - gap, y: y - gap, w: w + 2 * gap, h: h + 2 * gap };
+          if (others.some((o) => inter(gap ? grown : r, o) > 0.01)) continue;
+          return { x, y };
+        }
+      }
+    }
+    return { x: (S.roomW - w) / 2, y: (S.roomL - h) / 2 };
+  }
+
+  /* ---------- state / history / storage ---------- */
+
+  const snapshot = () => JSON.stringify(tables);
+
+  /* ---------- groups ----------
+   * Tables with the same `g` form a group: clicking one selects them all,
+   * so they move, rotate, duplicate and delete as one table. */
+
+  // the ids of t's whole group (or just t)
+  const groupIds = (t) => (t.g ? tables.filter((o) => o.g === t.g).map((o) => o.id) : [t.id]);
+  const withGroups = (ids) => {
+    const out = new Set(ids);
+    for (const t of tables) if (out.has(t.id) && t.g) for (const id of groupIds(t)) out.add(id);
+    return out;
+  };
+
+  // drop groups that are down to a single table
+  function cleanGroups() {
+    const n = {};
+    for (const t of tables) if (t.g) n[t.g] = (n[t.g] || 0) + 1;
+    for (const t of tables) if (t.g && n[t.g] < 2) delete t.g;
+  }
+
+  // Push tables together so they touch, with no gaps: the most central table
+  // stays put, and each other table (nearest first) moves to the closest spot
+  // where it sits flush against an already placed one without overlapping.
+  function packTables(tlist) {
+    // work in the (possibly tilted) frame of the first element, on stand-in rectangles
+    const f0 = frame(tlist[0]);
+    const list = tlist.map((t) => { const f = frame(t); return { t, ...bboxPts(rectIn(f, f.r, f0)) }; });
+    const rectOf = (o) => ({ x: o.x, y: o.y, w: o.w, h: o.h });
+    const dims = (o) => ({ w: o.w, h: o.h });
+    const centre = (t) => ({ x: t.x + t.w / 2, y: t.y + t.h / 2 });
+    const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    const gap = (a, b) => {
+      const dx = Math.max(0, a.x - (b.x + b.w), b.x - (a.x + a.w));
+      const dy = Math.max(0, a.y - (b.y + b.h), b.y - (a.y + a.h));
+      return Math.hypot(dx, dy);
+    };
+    const anchor = list.reduce((best, t) => {
+      const sum = list.reduce((n, o) => n + dist(centre(t), centre(o)), 0);
+      return sum < best.sum ? { t, sum } : best;
+    }, { t: list[0], sum: Infinity }).t;
+    const placed = [anchor];
+    let rest = list.filter((t) => t !== anchor);
+    while (rest.length) {
+      // the table closest to what is already placed goes next
+      rest.sort((a, b) => Math.min(...placed.map((p) => gap(rectOf(a), rectOf(p)))) - Math.min(...placed.map((p) => gap(rectOf(b), rectOf(p)))));
+      const t = rest.shift();
+      const { w, h } = dims(t);
+      let best = null;
+      for (const p of placed) {
+        const m = rectOf(p);
+        const ys = [m.y, m.y + m.h - h, m.y + (m.h - h) / 2];
+        const xs = [m.x, m.x + m.w - w, m.x + (m.w - w) / 2];
+        const cands = [
+          ...ys.map((y) => ({ x: m.x - w, y })), ...ys.map((y) => ({ x: m.x + m.w, y })),
+          ...xs.map((x) => ({ x, y: m.y - h })), ...xs.map((x) => ({ x, y: m.y + m.h })),
+        ];
+        for (const c of cands) {
+          const r = { x: c.x, y: c.y, w, h };
+          if (placed.some((o) => { const q = rectOf(o); return ov(r.x, r.x + w, q.x, q.x + q.w) > 0.5 && ov(r.y, r.y + h, q.y, q.y + q.h) > 0.5; })) continue;
+          const d = dist(c, t);
+          if (!best || d < best.d) best = { ...c, d };
+        }
+      }
+      if (best) { t.x = best.x; t.y = best.y; }
+      placed.push(t);
+    }
+    for (const o of list) {
+      const c = toGlobal(f0, centre(o)), d = dimsOf(o.t);
+      o.t.x = round1(c.x - d.w / 2); o.t.y = round1(c.y - d.h / 2);
+    }
+  }
+
+  function groupSel() {
+    const list = selected();
+    if (list.length < 2) return;
+    const before = snapshot();
+    packTables(list);
+    const gid = tables.reduce((m, t) => Math.max(m, t.g || 0), 0) + 1;
+    for (const t of list) t.g = gid;
+    commit(before); render();
+  }
+
+  function ungroupSel() {
+    const list = selected().filter((t) => t.g);
+    if (!list.length) return;
+    const before = snapshot();
+    for (const t of list) delete t.g;
+    commit(before); render();
+  }
+
+  function commit(before) {
+    cleanGroups();
+    if (before === snapshot()) return;
+    undoStack.push(before);
+    if (undoStack.length > 200) undoStack.shift();
+    redoStack = [];
+    save();
+  }
+
+  function restore(json) {
+    tables = JSON.parse(json);
+    nextId = tables.reduce((m, t) => Math.max(m, t.id), 0) + 1;
+    sel = new Set([...sel].filter((id) => tables.some((t) => t.id === id)));
+  }
+
+  function undo() {
+    if (!undoStack.length) return;
+    redoStack.push(snapshot());
+    restore(undoStack.pop());
+    save(); render();
+  }
+  function redo() {
+    if (!redoStack.length) return;
+    undoStack.push(snapshot());
+    restore(redoStack.pop());
+    save(); render();
+  }
+
+  function save() {
+    try { localStorage.setItem(LS_STATE, JSON.stringify({ v: 3, S, tables })); } catch (e) { /* ignore */ }
+  }
+
+  // Settings saved before the fireplace was measured (it was estimated at
+  // 313 cm from the top wall; it really starts 135 cm below the right door).
+  function fixSettings(s) {
+    const out = { ...(s || {}) };
+    // the room is fixed (measured): always use the built-in size, never a saved one
+    delete out.roomW; delete out.roomL; delete out.nicheW; delete out.nicheFrom;
+    if (out.ctL === 120 && out.ctW === 80 && out.ctSL === 2 && out.ctSS === 1) Object.assign(out, { ctL: 160, ctSL: 3, ctSS: 2 }); // old custom-table defaults
+    return out;
+  }
+
+  function sanitizeTables(arr) {
+    return (arr || []).map((t, i) => ({
+      id: i + 1, x: Number(t.x) || 0, y: Number(t.y) || 0, rot: t.rot ? 1 : 0,
+      ...(t.g ? { g: Number(t.g) } : {}),
+      ...(Number(t.a) ? { a: round1(Math.max(-45, Math.min(45, Number(t.a)))) } : {}),
+      ...(t.kind === 'f' ? { kind: 'f', w: Math.max(5, Number(t.w) || 60), h: Math.max(5, Number(t.h) || 60) } : {}),
+      ...(t.kind !== 'f' && Array.isArray(t.nc) && t.nc.length ? { nc: t.nc.filter((k) => /^(top|bottom|left|right)\d+$/.test(k)) } : {}),
+      ...(t.kind !== 'f' && t.tl != null ? {
+        tl: Math.max(20, Number(t.tl) || 120), tw: Math.max(20, Number(t.tw) || 80),
+        sl: Math.max(0, Math.floor(Number(t.sl) || 0)), ss: Math.max(0, Math.floor(Number(t.ss) || 0)),
+      } : {}),
+    }));
+  }
+
+  function loadInitial() {
+    const m = location.hash.match(/^#l=(.+)$/);
+    if (m) {
+      try {
+        const data = JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1])))));
+        S = { ...DEFAULTS, ...fixSettings(data.s) };
+        tables = sanitizeTables((data.t || []).map((a) => ({ x: a[0], y: a[1], rot: a[2], g: a[3], ...(a.length >= 6 && typeof a[5] === 'number' ? { kind: 'f', w: a[4], h: a[5], a: a[6] } : { a: a[4], nc: a[5], ...(Array.isArray(a[6]) ? { tl: a[6][0], tw: a[6][1], sl: a[6][2], ss: a[6][3] } : {}) }) })));
+        history.replaceState(null, '', location.pathname + location.search);
+        toast('S’ha carregat la distribució compartida');
+        nextId = tables.length + 1;
+        save();
+        return;
+      } catch (e) { console.warn('Bad share link', e); }
+    }
+    try {
+      const data = JSON.parse(localStorage.getItem(LS_STATE) || 'null');
+      if (data) {
+        const saved = fixSettings(data.S);
+        delete saved.doorHinge; // doors used to be flippable; they're fixed now
+        delete saved.snap; delete saved.snapDist; // snapping was removed
+        S = { ...DEFAULTS, ...saved };
+        tables = sanitizeTables(data.tables);
+      } else {
+        tables = sanitizeTables(DEFAULT_LAYOUT); // first visit
+      }
+    } catch (e) { /* ignore */ }
+    nextId = tables.length + 1;
+  }
+
+  const getLayouts = () => { try { return JSON.parse(localStorage.getItem(LS_LAYOUTS) || '{}'); } catch (e) { return {}; } };
+  const setLayouts = (l) => localStorage.setItem(LS_LAYOUTS, JSON.stringify(l));
+
+  // Layouts committed to the repo, in the layouts/ folder: { file: { name, S, tables, seats } }.
+  // Everyone sees them, on every device. Browser-saved layouts are listed apart.
+  let repoLayouts = {};
+
+  function refreshLayoutList(keep) {
+    const list = $('#layoutList');
+    const prev = keep !== undefined ? keep : list.value;
+    const local = getLayouts();
+    const lnames = Object.keys(local).sort((a, b) => a.localeCompare(b));
+    const rfiles = Object.keys(repoLayouts).sort((a, b) => repoLayouts[a].name.localeCompare(repoLayouts[b].name));
+    const opt = (v, n) => `<option value="${esc(v)}">${esc(n)}</option>`;
+    list.innerHTML = '<option value="">Desades…</option>' +
+      (rfiles.length ? `<optgroup label="Al repositori (per a tothom)">${rfiles.map((f) => opt('r:' + f, repoLayouts[f].name)).join('')}</optgroup>` : '') +
+      (lnames.length ? `<optgroup label="En aquest navegador">${lnames.map((n) => opt('l:' + n, n)).join('')}</optgroup>` : '');
+    list.value = [...list.options].some((o) => o.value === prev) ? prev : '';
+  }
+
+  // The file names in layouts/: from the GitHub API on GitHub Pages, or from
+  // the folder listing of a local server.
+  async function listRepoFiles() {
+    const gh = location.hostname.match(/^([^.]+)\.github\.io$/i);
+    if (gh) {
+      const first = location.pathname.split('/').filter(Boolean)[0];
+      const repo = first && !first.includes('.') ? first : `${gh[1]}.github.io`;
+      const r = await fetch(`https://api.github.com/repos/${gh[1]}/${repo}/contents/layouts`);
+      if (!r.ok) return [];
+      return (await r.json()).filter((f) => f.type === 'file' && /\.json$/i.test(f.name)).map((f) => f.name);
+    }
+    const r = await fetch('layouts/');
+    if (!r.ok) return [];
+    const html = await r.text();
+    return [...new Set([...html.matchAll(/href="([^"?#/]+\.json)"/gi)].map((m) => decodeURIComponent(m[1])))];
+  }
+
+  async function loadRepoLayouts() {
+    try {
+      const files = await listRepoFiles();
+      const found = {};
+      await Promise.all(files.map(async (f) => {
+        try {
+          const r = await fetch(`layouts/${encodeURIComponent(f)}`, { cache: 'no-cache' });
+          if (!r.ok) return;
+          const d = await r.json();
+          if (!d || !Array.isArray(d.tables)) return;
+          found[f] = { name: String(d.name || f.replace(/\.json$/i, '')), S: d.S || {}, tables: d.tables, seats: d.seats };
+        } catch (e) { /* skip a broken file */ }
+      }));
+      repoLayouts = found;
+      refreshLayoutList();
+    } catch (e) { console.warn('Could not read layouts/', e); }
+  }
+
+  // file name for an exported layout: "Nadal 2026" -> "nadal-2026.json"
+  const slug = (n) => (n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'distribucio');
+
+  /* ---------- table operations ---------- */
+
+  const find = (id) => tables.find((t) => t.id === id);
+  const selected = () => tables.filter((t) => sel.has(t.id));
+
+  // spec: { rot } for a table, { kind: 'f', w, h, rot } for furniture
+  function addTable(spec, pos) {
+    const p = pos || findFreeSpot(spec);
+    const t = { id: nextId++, x: round1(p.x), y: round1(p.y), rot: spec.rot ? 1 : 0 };
+    if (isFurn(spec)) Object.assign(t, { kind: 'f', w: spec.w, h: spec.h });
+    if (spec.a) t.a = spec.a;
+    if (spec.nc && spec.nc.length) t.nc = [...spec.nc];
+    if (!isFurn(spec) && spec.tl != null) Object.assign(t, customOf(spec));
+    tables.push(t);
+    sel = new Set([t.id]);
+    return t;
+  }
+
+  // Rotate the selection by 90° around the centre of its bounding box
+  // (a single table just turns in place).
+  function rotateSel() {
+    const list = selected();
+    if (!list.length) return;
+    const before = snapshot();
+    const b = bbox(list);
+    const gx = b.x + b.w / 2, gy = b.y + b.h / 2;
+    for (const t of list) {
+      const { x: cx, y: cy } = frame(t).c; // the tilt (t.a) is kept: only the 90° turn changes
+      const nx = gx - (cy - gy), ny = gy + (cx - gx);
+      if (t.nc) t.nc = turnChairs(t.nc, t.rot, 1, t);
+      t.rot = t.rot ? 0 : 1;
+      const d = dims(t);
+      t.x = Math.round(nx - d.w / 2);
+      t.y = Math.round(ny - d.h / 2);
+    }
+    commit(before); render();
+  }
+
+  function duplicateSel() {
+    const list = selected();
+    if (!list.length) return;
+    const before = snapshot();
+    if (list.length === 1) {
+      addTable(specOf(list[0]));
+    } else {
+      let gid = tables.reduce((m, t) => Math.max(m, t.g || 0), 0);
+      const map = {};
+      const copies = list.map((t) => {
+        const c = { ...specOf(t), id: nextId++, x: t.x + 20, y: t.y + 20 };
+        if (t.g) c.g = map[t.g] || (map[t.g] = ++gid);
+        return c;
+      });
+      tables.push(...copies);
+      sel = new Set(copies.map((t) => t.id));
+    }
+    commit(before); render();
+  }
+
+  function removeSel() {
+    if (chairSel) { // take away just the picked chair
+      const t = find(chairSel.id);
+      if (t) {
+        const before = snapshot();
+        t.nc = [...new Set([...(t.nc || []), chairSel.key])];
+        chairSel = null;
+        commit(before); render();
+      }
+      return;
+    }
+    if (!sel.size) return;
+    const before = snapshot();
+    tables = tables.filter((o) => !sel.has(o.id));
+    sel = new Set();
+    commit(before); render();
+  }
+
+  /* ---------- rendering ---------- */
+
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const rectPath = (r) => `M${r.x},${r.y}h${r.w}v${r.h}h${-r.w}Z`;
+
+  function roomPolygon() {
+    const W = S.roomW, L = S.roomL, nw = S.nicheW, nf = S.nicheFrom;
+    if (nw <= 0 || nf >= L) return `M0,0H${W}V${L}H0Z`;
+    return `M0,0H${W}V${nf}H${W - nw}V${L}H0Z`;
+  }
+
+  // Measurement chains outside each wall, like on the paper plan: every
+  // door, window and the fireplace splits the wall into measured pieces.
+  function dimChains() {
+    const W = S.roomW, L = S.roomL;
+    const hasNiche = S.nicheW > 0 && S.nicheFrom < L;
+    const cuts = { left: [0, L], right: [0, L] }; // only the side walls: the plan's long axis
+    if (hasNiche) cuts.right.push(S.nicheFrom);
+    for (const o of [...DOORS, ...WINDOWS]) if (cuts[o.wall]) cuts[o.wall].push(o.from, o.to);
+    let out = '';
+    for (const wall of ['left', 'right']) {
+      const len = wall === 'top' || wall === 'bottom' ? W : L;
+      const pts = [...new Set(cuts[wall].map((v) => Math.max(0, Math.min(len, v))))].sort((a, b) => a - b);
+      if (pts.length < 2) continue;
+      const vert = wall === 'left' || wall === 'right';
+      const off = WALL + DIM_OFF;
+      const line = wall === 'top' ? -off : wall === 'bottom' ? L + off : wall === 'left' ? -off : W + off;
+      const out1 = wall === 'top' || wall === 'left' ? -1 : 1; // which way is "outside"
+      const P = (along, across) => (vert ? { x: across, y: along } : { x: along, y: across });
+      const a = P(pts[0], line), b = P(pts[pts.length - 1], line);
+      out += `<line class="dimline" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}"/>`;
+      for (const v of pts) {
+        const p1 = P(v, line - 5), p2 = P(v, line + 5);
+        out += `<line class="dimtick" x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}"/>`;
+      }
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const d = pts[i + 1] - pts[i];
+        if (d < 1) continue;
+        const t = P((pts[i] + pts[i + 1]) / 2, line + out1 * 9);
+        const rot = vert ? ` transform="rotate(-90 ${t.x} ${t.y})"` : '';
+        out += `<text class="dimtxt${d < 30 ? ' small' : ''}" x="${t.x}" y="${t.y}"${rot}>${round1(d)}</text>`;
+      }
+    }
+    return `<g class="dims">${out}</g>`;
+  }
+
+  function render() {
+    const W = S.roomW, L = S.roomL;
+    const A = analyse();
+    svg.setAttribute('viewBox', `${-PADX} ${-PAD} ${W + 2 * PADX} ${L + 2 * PAD}`);
+
+    const parts = [];
+    parts.push(`<defs>
+      <pattern id="hatch" width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <rect width="12" height="12" fill="#f3d9d3"/><line x1="0" y1="0" x2="0" y2="12" stroke="#e5aea3" stroke-width="5"/>
+      </pattern>
+      <pattern id="hatch2" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+        <rect width="10" height="10" fill="#bfb3a4"/><line x1="0" y1="0" x2="0" y2="10" stroke="#a39686" stroke-width="3"/>
+      </pattern>
+      <clipPath id="roomClip"><path d="${roomPolygon()}"/></clipPath>
+    </defs>`);
+
+    // walls
+    parts.push(`<rect x="${-WALL}" y="${-WALL}" width="${W + 2 * WALL}" height="${L + 2 * WALL}" fill="#4a443d" rx="2"/>`);
+    // floor
+    parts.push(`<path d="${roomPolygon()}" fill="#fbf7f0"/>`);
+    // fireplace / built-in block
+    if (S.nicheW > 0 && S.nicheFrom < L) {
+      const nx = W - S.nicheW;
+      parts.push(`<rect x="${nx}" y="${S.nicheFrom}" width="${S.nicheW}" height="${L - S.nicheFrom}" fill="url(#hatch2)" stroke="#4a443d" stroke-width="2"/>`);
+    }
+
+    // grid (50 cm), clipped to the room
+    let g = '';
+    for (let x = 50; x < W; x += 50) g += `<line x1="${x}" y1="0" x2="${x}" y2="${L}" stroke="${x % 100 ? '#efe8dd' : '#e4dace'}" stroke-width="1"/>`;
+    for (let y = 50; y < L; y += 50) g += `<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="${y % 100 ? '#efe8dd' : '#e4dace'}" stroke-width="1"/>`;
+    parts.push(`<g clip-path="url(#roomClip)">${g}</g>`);
+
+    // walkway margin band (floor minus inner region)
+    const inner = regionRects(S.margin);
+    if (S.margin > 0 && S.showMargin) {
+      parts.push(`<path d="${roomPolygon()} ${inner.map(rectPath).join(' ')}" fill="url(#hatch)" fill-rule="evenodd" opacity=".75"/>`);
+    }
+
+    // doors: gap in the wall + clearance zone
+    for (const [i, d] of DOORS.entries()) {
+      const len = d.to - d.from;
+      let gap;
+      if (d.wall === 'left') gap = { x: -WALL - 1, y: d.from, w: WALL + 1, h: len };
+      else if (d.wall === 'right') gap = { x: W, y: d.from, w: WALL + 1, h: len };
+      else if (d.wall === 'top') gap = { x: d.from, y: -WALL - 1, w: len, h: WALL + 1 };
+      else gap = { x: d.from, y: L, w: len, h: WALL + 1 };
+      parts.push(`<rect x="${gap.x}" y="${gap.y}" width="${gap.w}" height="${gap.h}" fill="#e9c94a"/>`);
+      const z = doorZones()[i];
+      if (S.showDoors) {
+        const dp = doorPath(z);
+        parts.push(`<g class="door">` +
+          `<path d="${dp.area}" fill="#f2d34f" fill-opacity=".35" stroke="#c9a520" stroke-dasharray="5 4"/>` +
+          `<line x1="${z.cx}" y1="${z.cy}" x2="${dp.leaf.x}" y2="${dp.leaf.y}" stroke="#a88a12" stroke-width="3" stroke-linecap="round"/></g>`);
+      }
+      const lx = d.wall === 'left' ? -WALL - 6 : W + WALL + 15; // rotated text grows towards the wall: on the right the baseline sits further out
+      if (d.wall === 'left' || d.wall === 'right') {
+        const ly = d.from + len / 2;
+        parts.push(`<text x="${lx}" y="${ly}" font-size="12" fill="#8a7414" text-anchor="middle" transform="rotate(-90 ${lx} ${ly})">porta</text>`);
+      }
+    }
+    // windows
+    for (const w of WINDOWS) {
+      const len = w.to - w.from, mid = (w.from + w.to) / 2;
+      const glass = `fill="#a9d3f0" stroke="#5d9cc8"`, lbl = `font-size="12" fill="#5d7f99" text-anchor="middle"`;
+      if (w.wall === 'bottom' || w.wall === 'top') {
+        const y = w.wall === 'bottom' ? L + 3 : -WALL + 3;
+        const ty = w.wall === 'bottom' ? L + WALL + 16 : -WALL - 6;
+        parts.push(`<rect x="${w.from}" y="${y}" width="${len}" height="${WALL - 6}" ${glass}/><text x="${mid}" y="${ty}" ${lbl}>finestra</text>`);
+      } else {
+        const x = w.wall === 'left' ? -WALL + 3 : W + 3;
+        const tx = w.wall === 'left' ? -WALL - 6 : W + WALL + 15;
+        parts.push(`<rect x="${x}" y="${w.from}" width="${WALL - 6}" height="${len}" ${glass}/><text x="${tx}" y="${mid}" ${lbl} transform="rotate(-90 ${tx} ${mid})">finestra</text>`);
+      }
+    }
+
+    // rulers
+    let rul = '';
+    for (let x = 0; x <= W; x += 100) rul += `<line x1="${x}" y1="${-WALL - 8}" x2="${x}" y2="${-WALL - 2}" stroke="#8b8177"/><text x="${x}" y="${-WALL - 13}" font-size="12" fill="#8b8177" text-anchor="middle">${x / 100} m</text>`;
+    for (let y = 100; y <= L; y += 100) rul += `<line x1="${-WALL - 8}" y1="${y}" x2="${-WALL - 2}" y2="${y}" stroke="#8b8177"/><text x="${-WALL - 13}" y="${y}" font-size="12" fill="#8b8177" text-anchor="end" dominant-baseline="central">${y / 100}</text>`;
+    rul += `<text x="${W + WALL}" y="${L + WALL + 16}" font-size="12" fill="#8b8177" text-anchor="end">${W} × ${L} cm</text>`;
+    parts.push(rul);
+    if (S.showDims) parts.push(dimChains());
+
+    // tables (selected one last so it draws on top)
+    const ordered = [...A.info].sort((a, b) => sel.has(a.t.id) - sel.has(b.t.id));
+    for (const a of ordered) {
+      const { t, r } = a;
+      const cls = ['tbl'];
+      if (isFurn(t)) cls.push('furn');
+      if (sel.has(t.id)) cls.push('sel');
+      if (a.warn.size) cls.push('warn');
+      if (drag && drag.moving.has(t)) cls.push('dragging');
+      let chairs = '';
+      if (S.showChairs) {
+        for (const s of a.seats) {
+          if (s.state === 'joined') continue; // that side is pushed against another table: no chair
+          if (s.state === 'removed' && !sel.has(t.id)) continue; // taken away: shown only while its table is selected
+          const c = chairRect(s, r);
+          const cc = s.state === 'removed' ? ' gone' : s.state === 'cramped' ? ' cramped' : s.state === 'free' ? '' : ' lost';
+          const picked = chairSel && chairSel.id === t.id && chairSel.key === s.key ? ' csel' : '';
+          chairs += `<rect class="chair${cc}${picked}" data-seat="${s.key}" x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="4">` +
+            `<title>${s.state === 'removed' ? 'Cadira treta: fes-hi doble clic per tornar-la a posar' : 'Fes doble clic per escollir aquesta cadira i després Esborra per treure-la'}</title></rect>`;
+        }
+      }
+      const WARN_TEXT = { overlap: 'se solapa amb un altre element', outside: 'és fora de la sala', margin: 'és dins el marge de pas', door: 'tapa una porta' };
+      const what = isFurn(t) ? `Moble de ${t.w} × ${t.h} cm` : isCustom(t) ? `Taula de ${t.tl} × ${t.tw} cm` : 'Aquesta taula';
+      const tip = a.warn.size ? `<title>${what} ${[...a.warn].map((k) => WARN_TEXT[k]).join(', ')}</title>` : isFurn(t) ? `<title>${what} (doble clic per canviar-ne la mida)</title>` : isCustom(t) ? `<title>${what}</title>` : '';
+      const halo = sel.has(t.id) ? `<rect class="halo" x="${r.x - 7}" y="${r.y - 7}" width="${r.w + 14}" height="${r.h + 14}" rx="8"/>` : '';
+      const badge = a.warn.size ? `<g class="badge"><circle cx="${r.x + 13}" cy="${r.y + 13}" r="10"/><text x="${r.x + 13}" y="${r.y + 13}">!</text></g>` : '';
+      const tilt = a.f.a ? ` transform="rotate(${a.f.a} ${a.f.c.x} ${a.f.c.y})"` : '';
+      const upright = a.f.a ? ` transform="rotate(${-a.f.a} ${a.f.c.x} ${a.f.c.y})"` : ''; // keep the numbers level
+      parts.push(`<g class="${cls.join(' ')}" data-id="${t.id}"${tilt}>${tip}${halo}${chairs}` +
+        `<rect class="top" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="3"/>${badge}` +
+        (isFurn(t)
+          ? (Math.min(r.w, r.h) >= 30 ? `<text class="dim" x="${r.x + r.w / 2}" y="${r.y + r.h / 2}" font-size="${Math.min(14, r.w / 5)}"${upright}>${t.w}×${t.h}</text>` : '')
+          : `<text class="cnt" x="${r.x + r.w / 2}" y="${r.y + r.h / 2}"${upright}>${a.count}</text>`) + `</g>`);
+    }
+
+    // dashed outline around each group, so you can see what belongs together
+    const gids = [...new Set(tables.filter((t) => t.g).map((t) => t.g))];
+    for (const gid of gids) {
+      const members = tables.filter((t) => t.g === gid);
+      const { f0, b } = selBox(members);
+      const on = members.some((t) => sel.has(t.id));
+      parts.push(`<rect class="grp${on ? ' on' : ''}" x="${b.x - 3}" y="${b.y - 3}" width="${b.w + 6}" height="${b.h + 6}" rx="5"${f0.a ? ` transform="rotate(${f0.a} ${f0.c.x} ${f0.c.y})"` : ''}/>`);
+    }
+
+    // rotate handle above the selection: drag it to turn the selection to any angle
+    const selList = selected();
+    if (selList.length && !(drag && drag.moved) && !(marquee && marquee.moved)) {
+      const { f0, b } = selBox(selList);
+      // a small grey knob just over the top edge
+      const R = 9, hx = b.x + b.w / 2, hy = b.y - R - 3;
+      const tf = f0.a ? ` transform="rotate(${f0.a} ${f0.c.x} ${f0.c.y})"` : '';
+      const k = R / 12; // icon drawn for r = 12, scaled down
+      parts.push(`<g class="rot-handle" data-rot-handle="1"${tf}><title>Arrossega per girar a qualsevol angle (Maj: de 15° en 15°)</title>` +
+        `<circle cx="${hx}" cy="${hy}" r="${R}"/>` +
+        `<g transform="translate(${hx} ${hy}) scale(${k}) translate(${-hx} ${-hy})"><path class="ic" d="M${hx + 6},${hy - 3}A6.5,6.5 0 1 0 ${hx + 6.3},${hy + 2.5}"/><path class="ar" d="M${hx + 2.5},${hy - 4.5}L${hx + 7.5},${hy - 1.5}L${hx + 8.5},${hy - 7.5}Z"/></g></g>`);
+      if (spin) {
+        const hp = toGlobal(f0, { x: hx, y: hy });
+        const d = Math.round(spin.delta);
+        parts.push(`<g class="rot-label"><rect x="${hp.x + 16}" y="${hp.y - 12}" width="46" height="22" rx="5"/><text x="${hp.x + 39}" y="${hp.y}">${d > 0 ? '+' : ''}${d}°</text></g>`);
+      }
+    }
+
+    if (marquee && marquee.moved) {
+      const r = marqueeRect();
+      parts.push(`<rect class="marquee" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}"/>`);
+    }
+
+    svg.innerHTML = parts.join('');
+
+    // counter
+    $('#seatCount').textContent = A.total;
+    const defInfo = $('#defTableInfo');
+    if (defInfo) defInfo.textContent = `${S.tableL} × ${S.tableW} cm · ${2 * (S.seatsLong + S.seatsShort)} places`;
+    $('#seatLbl').textContent = A.total === 1 ? 'persona' : 'persones';
+    if (lastTotal !== null && lastTotal !== A.total) {
+      const c = $('#counter');
+      c.classList.remove('bump'); void c.offsetWidth; c.classList.add('bump');
+    }
+    lastTotal = A.total;
+
+
+    // selection panel
+    const list = selected();
+    for (const id of ['#btnRotate', '#btnDup']) $(id).disabled = !list.length;
+    $('#btnDel').disabled = !list.length && !chairSel;
+    $('#btnGroup').disabled = list.length < 2 || (list[0].g && list.every((t) => t.g === list[0].g));
+    $('#btnUngroup').disabled = !list.some((t) => t.g);
+    const info = $('#selInfo');
+    if (!info) { /* no selection panel */ } else if (list.length) {
+      const r = bbox(list);
+      const seats = A.info.filter((x) => sel.has(x.t.id)).reduce((n, x) => n + x.count, 0);
+      const right = (r.y + r.h > S.nicheFrom ? W - S.nicheW : W) - (r.x + r.w);
+      const what = list.length === 1 ? (list[0].rot ? 'Lengthwise' : 'Crosswise') : `${list.length} tables`;
+      info.innerHTML = `${what} · ${seats} seat${seats === 1 ? '' : 's'}<br>` +
+        `From walls: left ${Math.round(r.x)} · right ${Math.round(right)} · top ${Math.round(r.y)} · window ${Math.round(L - r.y - r.h)} cm`;
+    } else {
+      info.textContent = '';
+    }
+    $('#btnUndo').disabled = !undoStack.length;
+    $('#btnRedo').disabled = !redoStack.length;
+
+    if (!drag) save();
+  }
+
+  /* ---------- pointer interaction ---------- */
+
+  // While dragging, keep the screen->room mapping from the start of the drag,
+  // so a layout change mid-drag (e.g. the warning strip) can't move the table under the pointer.
+  let dragCTM = null;
+  function toCm(e) {
+    const m = dragCTM || svg.getScreenCTM();
+    if (!m) return { x: 0, y: 0 };
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+    return { x: p.x, y: p.y };
+  }
+
+  function startDrag(e, list, extra = {}) {
+    dragCTM = svg.getScreenCTM();
+    const p = toCm(e);
+    const b = bbox(list);
+    drag = {
+      moving: new Set(list),
+      items: list.map((t) => ({ t, ox: t.x - b.x, oy: t.y - b.y })),
+      w: b.w, h: b.h, dx: p.x - b.x, dy: p.y - b.y,
+      before: snapshot(), moved: false, sx: e.clientX, sy: e.clientY, ...extra,
+    };
+  }
+
+  function marqueeRect() {
+    const { x0, y0, x1, y1 } = marquee;
+    return { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0) };
+  }
+
+  svg.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const additive = e.ctrlKey || e.metaKey || e.shiftKey;
+    if (e.target.closest('[data-rot-handle]')) {
+      const list = selected();
+      if (!list.length) return;
+      dragCTM = svg.getScreenCTM();
+      const { f0, b } = selBox(list);
+      const C = toGlobal(f0, { x: b.x + b.w / 2, y: b.y + b.h / 2 });
+      const p = toCm(e);
+      const orient = (t) => t.rot * 90 + angOf(t);
+      spin = { C, phi0: Math.atan2(p.y - C.y, p.x - C.x), o0: orient(list[0]), delta: 0, before: snapshot(),
+        items: list.map((t) => ({ t, c: frame(t).c, o: orient(t), orig: { rot: t.rot, a: angOf(t), nc: t.nc ? [...t.nc] : null } })) };
+      render();
+      return;
+    }
+    const g = e.target.closest('[data-id]');
+
+    closeFurnEdit();
+    if (!g) {
+      chairSel = null;
+      // empty floor (or a door swing): start a box selection
+      dragCTM = svg.getScreenCTM();
+      const p = toCm(e);
+      marquee = { x0: p.x, y0: p.y, x1: p.x, y1: p.y, additive, base: new Set(additive ? sel : []),
+        moved: false, sx: e.clientX, sy: e.clientY };
+      return;
+    }
+
+    const t = find(Number(g.dataset.id));
+    if (!t) return;
+    const now = performance.now();
+    const seatEl = e.target.closest('[data-seat]');
+    if (seatEl && !additive) {
+      // double-click a chair: pick it (or put a removed one back)
+      const key = seatEl.dataset.seat, tap = `${t.id}:${key}`;
+      if (lastTap.id === tap && now - lastTap.time < 350) {
+        lastTap = { id: null, time: 0 };
+        if (seatEl.classList.contains('gone')) {
+          const before = snapshot();
+          t.nc = t.nc.filter((k) => k !== key);
+          if (!t.nc.length) delete t.nc;
+          commit(before);
+        } else {
+          chairSel = { id: t.id, key };
+          sel = new Set();
+        }
+        render();
+        return;
+      }
+      chairSel = null;
+      lastTap = { id: tap, time: now };
+    } else {
+      chairSel = null;
+    }
+    if (!additive && !seatEl && lastTap.id === t.id && now - lastTap.time < 350) {
+      lastTap = { id: null, time: 0 };
+      if (isFurn(t)) { openFurnEdit(t); return; } // double-click furniture: change its size
+      if (!sel.has(t.id)) sel = new Set(groupIds(t));
+      rotateSel();
+      return;
+    }
+    if (!seatEl) lastTap = { id: t.id, time: now };
+
+    const mine = groupIds(t);
+    if (additive) {
+      if (sel.has(t.id)) { for (const id of mine) sel.delete(id); render(); return; }
+      for (const id of mine) sel.add(id);
+    } else if (!sel.has(t.id)) {
+      sel = new Set(mine);
+    }
+    // clicking (without moving) one table/group of a bigger selection selects just that one
+    startDrag(e, selected(), { collapseTo: !additive && sel.size > mine.length ? mine : null });
+    render();
+  });
+
+  document.querySelectorAll('.pal-item').forEach((el) => {
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || e.target.closest('input, label')) return; // typing a size, not dragging
+      e.preventDefault();
+      const kind = el.dataset.kind;
+      const spec = kind === 'f'
+        ? { kind: 'f', w: Math.max(5, S.furnW || 60), h: Math.max(5, S.furnL || 60), rot: 0 }
+        : kind === 'ct' // custom table, placed lengthwise (long side top to bottom)
+          ? { rot: 1, tl: Math.max(20, S.ctL || 120), tw: Math.max(20, S.ctW || 80), sl: Math.max(0, Math.floor(S.ctSL || 0)), ss: Math.max(0, Math.floor(S.ctSS || 0)) }
+          : { rot: 1 }; // the default table, lengthwise
+      palPending = { spec, sx: e.clientX, sy: e.clientY };
+    });
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (spin) {
+      const p = toCm(e);
+      const raw = spin.o0 + (Math.atan2(p.y - spin.C.y, p.x - spin.C.x) - spin.phi0) / DEG;
+      const step15 = Math.round(raw / 15) * 15;
+      // whole degrees, pulled onto multiples of 15° when close (Shift: 15° steps only)
+      const o = e.shiftKey || Math.abs(raw - step15) < 3 ? step15 : Math.round(raw);
+      spin.delta = o - spin.o0;
+      for (const it of spin.items) setOrientation(it.t, rotPt(it.c, spin.C, spin.delta), it.o + spin.delta, it.orig);
+      render();
+      return;
+    }
+    if (palPending) {
+      if (Math.hypot(e.clientX - palPending.sx, e.clientY - palPending.sy) < 6) return;
+      const before = snapshot();
+      dragCTM = svg.getScreenCTM();
+      const p = toCm(e);
+      const t = addTable(palPending.spec, { x: 0, y: 0 });
+      const d = dims(t);
+      t.x = p.x - d.w / 2; t.y = p.y - d.h / 2;
+      startDrag(e, [t], { moved: true });
+      drag.before = before;
+      palPending = null;
+    }
+    if (marquee) {
+      if (!marquee.moved && Math.hypot(e.clientX - marquee.sx, e.clientY - marquee.sy) < 4) return;
+      marquee.moved = true;
+      const p = toCm(e);
+      marquee.x1 = p.x; marquee.y1 = p.y;
+      const r = marqueeRect();
+      sel = new Set(marquee.base);
+      for (const t of tables) if (inter(r, aabbOf(t)) > 0) sel.add(t.id);
+      sel = withGroups(sel);
+      render();
+      return;
+    }
+    if (!drag) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 3) return;
+    drag.moved = true;
+    lastTap = { id: null, time: 0 };
+    const p = toCm(e);
+    const s = dragPosition(p.x - drag.dx, p.y - drag.dy);
+    for (const it of drag.items) { it.t.x = round1(s.x + it.ox); it.t.y = round1(s.y + it.oy); }
+    render();
+  });
+
+  function endDrag() {
+    if (spin) {
+      const before = spin.before;
+      spin = null; dragCTM = null;
+      commit(before); render();
+      return;
+    }
+    if (palPending) {
+      const before = snapshot();
+      addTable(palPending.spec);
+      palPending = null;
+      commit(before); render();
+      return;
+    }
+    if (marquee) {
+      const m = marquee;
+      marquee = null;
+      dragCTM = null;
+      if (!m.moved && !m.additive) sel = new Set();
+      render();
+      return;
+    }
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    dragCTM = null;
+    if (!d.moved) {
+      if (d.collapseTo) sel = new Set(d.collapseTo);
+      render();
+      return;
+    }
+    // tables dropped outside the room are deleted
+    const out = d.items.map((it) => it.t).filter((t) => {
+      const r = rectOf(t);
+      const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+      return cx < -10 || cy < -10 || cx > S.roomW + 10 || cy > S.roomL + 10;
+    });
+    if (out.length) {
+      tables = tables.filter((o) => !out.includes(o));
+      for (const t of out) sel.delete(t.id);
+    }
+    commit(d.before);
+    render();
+  }
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
+
+  /* ---------- furniture size editor (double-click a piece) ---------- */
+
+  let furnEdit = null; // { id, before }
+  const feBox = $('#furnEdit'), feW = $('#feW'), feL = $('#feL');
+
+  function openFurnEdit(t) {
+    closeFurnEdit();
+    sel = new Set([t.id]);
+    chairSel = null;
+    furnEdit = { id: t.id, before: snapshot() };
+    // sizes as seen on the plan: width left to right, length top to bottom
+    feW.value = t.rot ? t.h : t.w;
+    feL.value = t.rot ? t.w : t.h;
+    render();
+    const el = svg.querySelector(`[data-id="${t.id}"]`);
+    const r = el ? el.getBoundingClientRect() : svg.getBoundingClientRect();
+    feBox.hidden = false;
+    const bw = feBox.offsetWidth, bh = feBox.offsetHeight;
+    let x = r.left + r.width / 2 - bw / 2, y = r.bottom + 8;
+    if (y + bh > window.innerHeight - 8) y = r.top - bh - 8; // no room below: show it above
+    feBox.style.left = `${Math.max(8, Math.min(window.innerWidth - bw - 8, x))}px`;
+    feBox.style.top = `${Math.max(8, y)}px`;
+    feW.focus(); feW.select();
+  }
+
+  function applyFurnEdit() {
+    const t = furnEdit && find(furnEdit.id);
+    if (!t) return;
+    const w = Number(feW.value), l = Number(feL.value);
+    if (!(w >= 5 && l >= 5)) return;
+    const c = frame(t).c; // keep the piece centred where it is
+    if (t.rot) { t.h = w; t.w = l; } else { t.w = w; t.h = l; }
+    const d = dims(t);
+    t.x = round1(c.x - d.w / 2); t.y = round1(c.y - d.h / 2);
+    render();
+  }
+
+  function closeFurnEdit() {
+    if (!furnEdit) return;
+    const { before } = furnEdit;
+    furnEdit = null;
+    feBox.hidden = true;
+    commit(before); // one undo step for the whole edit
+    render();
+  }
+
+  feW.addEventListener('input', applyFurnEdit);
+  feL.addEventListener('input', applyFurnEdit);
+  $('#feDone').onclick = closeFurnEdit;
+  feBox.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); closeFurnEdit(); }
+  });
+  window.addEventListener('resize', closeFurnEdit);
+
+  /* ---------- keyboard ---------- */
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target instanceof Element && e.target.matches('input, select, textarea')) return;
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+    if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+    if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); sel = new Set(tables.map((t) => t.id)); render(); return; }
+    if (e.key === 'Escape') { closeFurnEdit(); sel = new Set(); chairSel = null; render(); return; }
+    if (chairSel && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); removeSel(); return; }
+    const list = selected();
+    if (!list.length) return;
+    if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicateSel(); return; }
+    if (mod && e.key.toLowerCase() === 'g') { e.preventDefault(); e.shiftKey ? ungroupSel() : groupSel(); return; }
+    if (e.key === 'r' || e.key === 'R') { rotateSel(); return; }
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeSel(); return; }
+    const step = e.shiftKey ? 10 : 1;
+    const mv = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+    if (mv) {
+      e.preventDefault();
+      const before = snapshot();
+      for (const t of list) { t.x = round1(t.x + mv[0]); t.y = round1(t.y + mv[1]); }
+      commit(before); render();
+    }
+  });
+
+  /* ---------- panel controls ---------- */
+
+  function bindSettings() {
+    document.querySelectorAll('[data-key]').forEach((el) => {
+      const k = el.dataset.key;
+      if (el.type === 'checkbox') el.checked = !!S[k];
+      else el.value = S[k];
+    });
+  }
+
+  document.querySelectorAll('[data-key]').forEach((el) => {
+    el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', () => {
+      const k = el.dataset.key;
+      if (el.type === 'checkbox') S[k] = el.checked;
+      else {
+        const v = Number(el.value);
+        if (el.value === '' || !Number.isFinite(v) || v < Number(el.min || 0)) return;
+        S[k] = v;
+      }
+      render();
+    });
+  });
+
+  $('#btnRotate').onclick = rotateSel;
+  $('#btnDup').onclick = duplicateSel;
+  $('#btnDel').onclick = removeSel;
+  $('#btnGroup').onclick = groupSel;
+  $('#btnUngroup').onclick = ungroupSel;
+  $('#btnUndo').onclick = undo;
+  $('#btnRedo').onclick = redo;
+  $('#btnClear').onclick = () => {
+    if (!tables.length || !confirm('Vols treure totes les taules i mobles? (Ho pots desfer.)')) return;
+    const before = snapshot();
+    tables = []; sel = new Set();
+    commit(before); render();
+  };
+
+  $('#btnSave').onclick = () => {
+    const name = $('#layoutName').value.trim();
+    if (!name) { $('#layoutName').focus(); toast('Escriu primer un nom per a la distribució'); return; }
+    const layouts = getLayouts();
+    if (layouts[name] && !confirm(`Vols sobreescriure la distribució desada «${name}»?`)) return;
+    layouts[name] = { tables, S, seats: analyse().total, saved: Date.now() };
+    setLayouts(layouts);
+    refreshLayoutList('l:' + name);
+    toast(`S’ha desat «${name}»`);
+  };
+  const pickedLayout = () => {
+    const v = $('#layoutList').value;
+    if (v.startsWith('r:')) { const l = repoLayouts[v.slice(2)]; return l && { ...l, repo: true }; }
+    if (v.startsWith('l:')) { const name = v.slice(2), l = getLayouts()[name]; return l && { ...l, name }; }
+    return null;
+  };
+  $('#btnLoad').onclick = () => {
+    const l = pickedLayout();
+    if (!l) return;
+    const name = l.name;
+    const before = snapshot();
+    S = { ...DEFAULTS, ...fixSettings(l.S) };
+    tables = sanitizeTables(l.tables);
+    nextId = tables.length + 1;
+    sel = new Set();
+    $('#layoutName').value = name;
+    bindSettings();
+    commit(before); render();
+    toast(`S’ha carregat «${name}»`);
+  };
+
+  // Download the current layout as a file, to keep in the repo's layouts/ folder.
+  $('#btnExport').onclick = () => {
+    const name = $('#layoutName').value.trim();
+    if (!name) { $('#layoutName').focus(); toast('Escriu primer un nom per a la distribució'); return; }
+    const keepS = fixSettings(S); // the room is fixed, so it isn't stored
+    const data = { app: 'taules-sant-esteve', v: 3, name, saved: new Date().toISOString().slice(0, 10), seats: analyse().total, S: keepS, tables };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = slug(name) + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast(`S’ha descarregat ${a.download}: puja’l a la carpeta layouts/ del repositori`);
+  };
+
+  $('#btnShare').onclick = async () => {
+    const data = { s: S, t: tables.map((t) => (isFurn(t) ? [round1(t.x), round1(t.y), t.rot, t.g || 0, t.w, t.h, ...(t.a ? [t.a] : [])]
+      : isCustom(t) ? [round1(t.x), round1(t.y), t.rot, t.g || 0, t.a || 0, t.nc || null, [t.tl, t.tw, t.sl, t.ss]]
+      : t.nc ? [round1(t.x), round1(t.y), t.rot, t.g || 0, t.a || 0, t.nc]
+      : t.a ? [round1(t.x), round1(t.y), t.rot, t.g || 0, t.a] : t.g ? [round1(t.x), round1(t.y), t.rot, t.g] : [round1(t.x), round1(t.y), t.rot])) };
+    const enc = encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(data)))));
+    const url = `${location.origin}${location.pathname}#l=${enc}`;
+    try { await navigator.clipboard.writeText(url); toast('Enllaç copiat al porta-retalls'); }
+    catch (e) { prompt('Copia aquest enllaç:', url); }
+  };
+  // Save the plan as a PDF through the browser's print dialog; the layout's
+  // name (if any) becomes the suggested file name.
+  $('#btnPrint').onclick = () => {
+    const name = $('#layoutName').value.trim();
+    const title = document.title;
+    if (name) document.title = name;
+    window.print();
+    document.title = title;
+  };
+  $('#btnReset').onclick = () => {
+    if (!confirm('Vols tornar les mides dels elements i les opcions de visualització als valors per defecte? Les taules no es mouen. No es pot desfer.')) return;
+    S = { ...DEFAULTS };
+    bindSettings(); render();
+  };
+
+  let toastTimer;
+  function toast(msg) {
+    const el = $('#toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  /* ---------- boot ---------- */
+
+  loadInitial();
+  bindSettings();
+  refreshLayoutList();
+  render();
+  loadRepoLayouts();
+  window.addEventListener('resize', () => render());
+
+  // exposed for debugging in the console
+  window.planner = { get tables() { return tables; }, get settings() { return S; }, analyse };
+})();

@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Planificador Taules St. Esteve</title>
+  <link rel="stylesheet" href="style.css?v=60">
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>Planificador Taules St. Esteve</h1>
+    </div>
+    <div id="counter" aria-live="polite">
+      <div class="num" id="seatCount">0</div>
+      <div class="lbl" id="seatLbl">persones</div>
+    </div>
+  </header>
+
+  <main>
+    <aside id="panel">
+      <section>
+        <h2>Afegeix elements</h2>
+        <div class="palette">
+          <div class="pal-item wide" data-kind="t" title="Arrossega-la a la sala, o fes-hi clic">
+            <span class="pal-table v"></span>
+            <span class="furn-txt">Taula plegable ikea
+              <span class="fdims" id="defTableInfo"></span>
+            </span>
+          </div>
+          <div class="pal-item wide" data-kind="ct" title="Indica la mida i els seients, i després arrossega-la a la sala o fes-hi clic">
+            <span class="pal-table v custom"></span>
+            <span class="furn-txt">Taula personalitzada
+              <span class="fdims">
+                <label title="Llargada"><input type="number" min="20" step="5" data-key="ctL" aria-label="Llargada de la taula personalitzada en cm"></label>
+                ×
+                <label title="Amplada"><input type="number" min="20" step="5" data-key="ctW" aria-label="Amplada de la taula personalitzada en cm"></label>
+                cm
+              </span>
+              <span class="fdims">
+                Seients:
+                <label title="Seients per costat llarg"><input type="number" min="0" step="1" data-key="ctSL" aria-label="Seients per costat llarg"></label>
+                llarg,
+                <label title="Seients per costat curt"><input type="number" min="0" step="1" data-key="ctSS" aria-label="Seients per costat curt"></label>
+                curt
+              </span>
+            </span>
+          </div>
+          <div class="pal-item wide furn" data-kind="f" title="Indica la mida i després arrossega’l a la sala o fes-hi clic">
+            <span class="pal-furn"></span>
+            <span class="furn-txt">Moble personalitzat
+              <span class="fdims">
+                <label title="Amplada (d’esquerra a dreta)"><input type="number" min="5" step="5" data-key="furnW" aria-label="Amplada del moble en cm"></label>
+                ×
+                <label title="Llargada (de dalt a baix)"><input type="number" min="5" step="5" data-key="furnL" aria-label="Llargada del moble en cm"></label>
+                cm
+              </span>
+            </span>
+          </div>
+        </div>
+      </section>
+
+
+      <section>
+        <h2>Distribució</h2>
+        <div class="row">
+          <input id="layoutName" type="text" placeholder="Nom de la distribució">
+          <button id="btnSave">Desa</button>
+        </div>
+        <div class="row">
+          <select id="layoutList"><option value="">Desades…</option></select>
+          <button id="btnLoad">Carrega</button>
+        </div>
+        <div class="btns three">
+          <button id="btnExport" title="Descarrega la distribució com a fitxer, per guardar-la a la carpeta layouts/ del repositori">⬇ Exportar</button>
+          <button id="btnShare" title="Copia un enllaç amb tota la distribució">🔗 Compartir</button>
+          <button id="btnPrint" title="Guarda el plànol com a PDF (tria «Desa com a PDF» a la finestra que s’obre)">📄 Guardar</button>
+        </div>
+      </section>
+
+      <section>
+        <h2>Visualització</h2>
+        <label class="check"><input type="checkbox" data-key="showChairs"> Mostra les cadires (blau)</label>
+        <label class="check"><input type="checkbox" data-key="showMargin" title="Desmarca-ho per ignorar el pas: les cadires i taules que hi siguin compten amb normalitat"> Marge de pas (vermell)</label>
+        <label class="check"><input type="checkbox" data-key="showDoors" title="Desmarca-ho si les portes es queden tancades o ben obertes: les cadires i taules dins l’obertura compten amb normalitat"> Obertura de les portes (groc)</label>
+        <label class="check"><input type="checkbox" data-key="showDims" title="Mides al llarg de les parets esquerra i dreta: portes, finestres, llar de foc i els trams entre ells"> Mides de les parets</label>
+      </section>
+
+      <details>
+        <summary>Mides dels elements</summary>
+        <div class="grid">
+          <label>Llargada de la taula (cm)<input type="number" min="20" step="1" data-key="tableL"></label>
+          <label>Amplada de la taula (cm)<input type="number" min="20" step="1" data-key="tableW"></label>
+          <label>Seients per costat llarg<input type="number" min="0" step="1" data-key="seatsLong"></label>
+          <label>Seients per costat curt<input type="number" min="0" step="1" data-key="seatsShort"></label>
+          <label>Marge de pas (cm)<input type="number" min="0" step="5" data-key="margin"></label>
+          <label>Fondària de la cadira (cm)<input type="number" min="0" step="5" data-key="chairDepth"></label>
+          <label>Mida dibuixada de la cadira (cm)<input type="number" min="10" step="1" data-key="chairSize"></label>
+        </div>
+      </details>
+
+      <details>
+        <summary>Ajuda</summary>
+        <ul class="help">
+          <li><b>Afegir:</b> arrossega o fes clic a un element d’<b>Afegeix elements</b>.</li>
+          <li><b>Girar:</b> doble clic o <b>R</b> (90°); la maneta <b>⟳</b> per a qualsevol angle.</li>
+          <li><b>Seleccionar diversos:</b> Ctrl+clic o arrossega un requadre.</li>
+          <li><b>Agrupar:</b> ajunta les taules sense espais i les mou com una de sola.</li>
+          <li><b>Moble:</b> doble clic per canviar-ne la mida.</li>
+          <li><b>Treure una cadira:</b> doble clic i <b>Esborra</b>. Per tornar-la a posar, selecciona la taula i fes doble clic al contorn.</li>
+          <li><b>Cadires:</b> <b style="color:#2a5d96">blau</b> compta · <b style="color:#a8661a">taronja</b> compta però va justa · <b style="color:#b5412f">vermell</b> no compta.</li>
+        </ul>
+      </details>
+    </aside>
+
+    <div id="stage">
+      <svg id="plan" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"></svg>
+    </div>
+
+    <nav id="toolbar" aria-label="Eines d’edició">
+      <button id="btnRotate" title="Gira la selecció 90° (R o doble clic)"><span class="ic">⟳</span>Gira</button>
+      <button id="btnDup" title="Duplica la selecció (Ctrl+D)"><span class="ic">⧉</span>Duplica</button>
+      <button id="btnDel" class="danger" title="Esborra la selecció o la cadira escollida (Supr)"><span class="ic">✕</span>Esborra</button>
+      <hr>
+      <button id="btnGroup" title="Ajunta les taules seleccionades en un grup (Ctrl+G)"><span class="ic">▣</span>Agrupa</button>
+      <button id="btnUngroup" title="Separa el grup en taules soltes (Ctrl+Maj+G)"><span class="ic">◫</span>Desagrupa</button>
+      <hr>
+      <button id="btnUndo" title="Desfés (Ctrl+Z)"><span class="ic">↶</span>Desfés</button>
+      <button id="btnRedo" title="Refés (Ctrl+Maj+Z)"><span class="ic">↷</span>Refés</button>
+      <hr>
+      <button id="btnClear" class="danger" title="Treu totes les taules i mobles"><span class="ic">🗑</span>Buida-ho tot</button>
+      <button id="btnReset" title="Torna les mides dels elements i les opcions de visualització als valors per defecte (les taules no es mouen)"><span class="ic">↺</span>Restableix mides</button>
+    </nav>
+  </main>
+
+  <div id="furnEdit" role="dialog" aria-label="Mida del moble" hidden>
+    <div class="fe-title">Mida del moble</div>
+    <div class="fe-row">
+      <input type="number" id="feW" min="5" step="1" aria-label="Amplada en cm (d’esquerra a dreta)" title="Amplada (d’esquerra a dreta)">
+      <span>×</span>
+      <input type="number" id="feL" min="5" step="1" aria-label="Llargada en cm (de dalt a baix)" title="Llargada (de dalt a baix)">
+      <span>cm</span>
+      <button id="feDone">Fet</button>
+    </div>
+  </div>
+  <div id="toast" role="status"></div>
+  <script src="app.js?v=60"></script>
+</body>
+</html>
