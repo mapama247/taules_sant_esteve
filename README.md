@@ -7,7 +7,7 @@ A drag-and-drop planner for arranging lunch tables in the living room, for big f
 ## How to use it
 
 - Drag a table from **Add elements** into the room, or click one to drop it in the first free spot.
-- On a first visit the room already holds the usual furniture: the TV cabinet (120 × 60 cm) against the right wall, above the fireplace, and a 160 × 45 cm piece along the top wall. **Buida-ho tot** puts them back in place. They're ordinary furniture: move, resize or delete them if they have been taken out. The starting layout is `DEFAULT_LAYOUT` at the top of `app.js`.
+- On a first visit the room already holds the usual furniture: the TV cabinet (120 × 60 cm) against the right wall, above the fireplace, and a 160 × 45 cm piece along the top wall. **Buidar** puts them back in place. They're ordinary furniture: move, resize or delete them if they have been taken out. The starting layout is `DEFAULT_LAYOUT` at the top of `app.js`.
 - **Taula plegable ikea** is the default table (its size and seats are set under *Mides dels elements*). **Taula personalitzada** is a table with its own length × width and seats per long and short side, typed in before adding it; changing the default table size doesn't affect it.
 - **Custom furniture** (dark grey) is for anything else that takes up floor space, like a sideboard or a plant. Type its width × length (60 × 60 cm by default), then add it the same way. It has no seats, may stand against a wall, and blocks any chair that would end up where it is. Double-click a piece in the room to change its size; it stays centred where it is.
 - Drag tables to move them; they follow the mouse freely, to the centimetre. Group pushes tables together with no gaps.

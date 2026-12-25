@@ -196,6 +196,7 @@ label.check { display: flex; align-items: center; gap: .45rem; font-size: .88rem
   font-size: .74rem;
 }
 #toolbar .ic { font-size: 1.2rem; line-height: 1; }
+#toolbar button { white-space: nowrap; } /* every label on one line */
 #toolbar hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: .2rem 0; }
 
 #toast {
@@ -232,19 +233,23 @@ label.check { display: flex; align-items: center; gap: .45rem; font-size: .88rem
 .chair.lost { fill: #e0705f; stroke: #a8362a; opacity: .8; }
 
 @media (max-width: 760px) {
-  main { flex-direction: column; }
-  #stage { order: 1; }
-  #toolbar { order: 2; }
-  #panel { order: 3; }
-  #toolbar { width: auto; flex-direction: row; justify-content: space-around; padding: .3rem; border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
+  /* phones: the map with the edit buttons beside it on top, the panel below
+     filling the rest of the screen and scrolling on its own */
+  /* the map row is just as tall as the room plan needs at this width (plan ratio 771 / 550), and never over 58% of the screen */
+  main { display: grid; grid-template-columns: 1fr auto; grid-template-rows: min(58vh, calc((100vw - 70px) * 1.402 + 8px)) minmax(0, 1fr); }
+  #stage { grid-column: 1; grid-row: 1; min-height: 0; }
+  #toolbar { grid-column: 2; grid-row: 1; width: 62px; padding: .3rem; gap: .25rem; overflow: hidden; } /* never scrolls: the buttons shrink to the map height */
   #toolbar hr { display: none; }
-  #toolbar { flex-wrap: wrap; gap: .25rem; } /* ten buttons don't fit in one phone-wide row */
-  #toolbar button { flex: 1 1 18%; min-width: 0; padding: .3rem .1rem; font-size: .68rem; }
-  #panel { width: auto; max-height: 42vh; border-right: 0; border-top: 1px solid var(--line); }
-  #stage { min-height: 50vh; }
+  /* the buttons share the map's height, shrinking on short screens */
+  #toolbar button { flex: 1 1 auto; min-height: 0; justify-content: center; padding: .15rem .1rem; font-size: .6rem; line-height: 1.1; gap: .05rem; }
+  #toolbar .ic { font-size: 1rem; }
+  #panel { grid-column: 1 / -1; grid-row: 2; width: auto; min-height: 0; border-right: 0; border-top: 1px solid var(--line);
+    overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+  /* a finger on a palette card scrolls the panel; a tap still adds the element */
+  .pal-item { touch-action: pan-y; }
   .brand .sub { display: none; }
   #counter .num { font-size: 1.6rem; }
-  #counter { position: static; transform: none; } /* phones: map is full width, keep it beside the title */
+  #counter { position: static; transform: none; } /* phones: keep it beside the title */
   header { gap: .75rem; }
   #counter { padding: .25rem .6rem; gap: .4rem; }
   /* one line on any phone: the title shrinks with the screen, up to 15px */

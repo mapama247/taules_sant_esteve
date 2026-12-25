@@ -1229,14 +1229,17 @@
   document.querySelectorAll('.pal-item').forEach((el) => {
     el.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || e.target.closest('input, label')) return; // typing a size, not dragging
-      e.preventDefault();
+      // A finger on a card may be scrolling the panel: let the browser scroll,
+      // and add the element only on a plain tap. Mouse and pen can drag it.
+      const touch = e.pointerType === 'touch';
+      if (!touch) e.preventDefault();
       const kind = el.dataset.kind;
       const spec = kind === 'f'
         ? { kind: 'f', w: Math.max(5, S.furnW || 60), h: Math.max(5, S.furnL || 60), rot: 0 }
         : kind === 'ct' // custom table, placed lengthwise (long side top to bottom)
           ? { rot: 1, tl: Math.max(20, S.ctL || 120), tw: Math.max(20, S.ctW || 80), sl: Math.max(0, Math.floor(S.ctSL || 0)), ss: Math.max(0, Math.floor(S.ctSS || 0)) }
           : { rot: 1 }; // the default table, lengthwise
-      palPending = { spec, sx: e.clientX, sy: e.clientY };
+      palPending = { spec, sx: e.clientX, sy: e.clientY, touch };
     });
   });
 
@@ -1254,6 +1257,7 @@
     }
     if (palPending) {
       if (Math.hypot(e.clientX - palPending.sx, e.clientY - palPending.sy) < 6) return;
+      if (palPending.touch) { palPending = null; return; } // the finger is scrolling
       const before = snapshot();
       dragCTM = svg.getScreenCTM();
       const p = toCm(e);
@@ -1286,7 +1290,8 @@
     render();
   });
 
-  function endDrag() {
+  function endDrag(e) {
+    if (e && e.type === 'pointercancel' && palPending) { palPending = null; return; } // the browser took over (scrolling)
     if (spin) {
       const before = spin.before;
       spin = null; dragCTM = null;
@@ -1531,11 +1536,6 @@
     if (name) document.title = name;
     window.print();
     document.title = title;
-  };
-  $('#btnReset').onclick = () => {
-    if (!confirm('Vols tornar les mides dels elements i les opcions de visualització als valors per defecte? Les taules no es mouen. No es pot desfer.')) return;
-    S = { ...DEFAULTS };
-    bindSettings(); render();
   };
 
   let toastTimer;
