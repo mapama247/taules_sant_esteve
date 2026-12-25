@@ -1,0 +1,84 @@
+{
+  "app": "taules-sant-esteve",
+  "v": 3,
+  "name": "26pers_5taules",
+  "saved": "2026-12-25",
+  "seats": 26,
+  "S": {
+    "tableL": 180,
+    "tableW": 74,
+    "seatsLong": 3,
+    "seatsShort": 1,
+    "margin": 45,
+    "chairDepth": 45,
+    "chairSize": 34,
+    "showChairs": true,
+    "furnW": 60,
+    "furnL": 60,
+    "ctL": 160,
+    "ctW": 80,
+    "ctSL": 3,
+    "ctSS": 2,
+    "showMargin": true,
+    "showDoors": true,
+    "showDims": true
+  },
+  "tables": [
+    {
+      "id": 1,
+      "x": 345,
+      "y": 245,
+      "rot": 1,
+      "kind": "f",
+      "w": 120,
+      "h": 60
+    },
+    {
+      "id": 2,
+      "x": 87,
+      "y": 530,
+      "rot": 0,
+      "tl": 160,
+      "tw": 80,
+      "sl": 3,
+      "ss": 2
+    },
+    {
+      "id": 3,
+      "x": 102,
+      "y": 87,
+      "rot": 1,
+      "g": 1
+    },
+    {
+      "id": 4,
+      "x": 176,
+      "y": 87,
+      "rot": 1,
+      "g": 1
+    },
+    {
+      "id": 5,
+      "x": 102,
+      "y": 267,
+      "rot": 1,
+      "g": 1
+    },
+    {
+      "id": 6,
+      "x": 176,
+      "y": 267,
+      "rot": 1,
+      "g": 1
+    },
+    {
+      "id": 7,
+      "x": 245,
+      "y": 3,
+      "rot": 0,
+      "kind": "f",
+      "w": 160,
+      "h": 45
+    }
+  ]
+}
