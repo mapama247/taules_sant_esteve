@@ -530,6 +530,12 @@
   // stays put, and each other table (nearest first) moves to the closest spot
   // where it sits flush against an already placed one without overlapping.
   function packTables(tlist) {
+    // Tables only fit flush when they are square to each other: all take the
+    // first one's tilt, each turning about its own centre. (Otherwise a tilted
+    // and a straight table would only meet at a corner, and the chair between
+    // them would stay, in red, instead of going away.)
+    const a0 = tlist[0].a || 0;
+    for (const t of tlist) { if (a0) t.a = a0; else delete t.a; }
     // work in the (possibly tilted) frame of the first element, on stand-in rectangles
     const f0 = frame(tlist[0]);
     const list = tlist.map((t) => { const f = frame(t); return { t, ...bboxPts(rectIn(f, f.r, f0)) }; });
