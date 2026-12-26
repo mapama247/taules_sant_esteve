@@ -23,8 +23,9 @@
     ctW: 80,
     ctSL: 3,
     ctSS: 2,
-    showMargin: true,  // draw the red walkway band
-    showDoors: true,   // draw the yellow door clearance zones
+    showMargin: false, // draw the red walkway band (always starts off)
+    showDoorL: true,   // draw the left door's yellow swing zone (and keep it clear)
+    showDoorR: false,  // the right door: usually left wide open, so off
     showDims: true,    // measurement chains along the walls
     roomW: 410,        // inside width (left wall to right wall), measured
     roomL: 695,        // inside length (top wall to window wall), measured
@@ -222,6 +223,7 @@
 
   // Door swing zones: a quarter disc centred on the hinge, radius = door width.
   // qx/qy give the quadrant the door sweeps into (+1 = towards larger x/y).
+  const doorOn = (d) => (d.wall === 'right' ? S.showDoorR : S.showDoorL); // each door has its own switch
   function doorZones() {
     const W = S.roomW, L = S.roomL;
     return DOORS.map((o, i) => {
@@ -384,7 +386,7 @@
     const inner = regionRects(S.margin);
     const floor = regionRects(0);
     const useMargin = S.showMargin && S.margin > 0; // hidden margin = walkway not enforced
-    const doors = S.showDoors ? doorZones() : []; // hidden door zones = door kept shut or fully open: ignore them
+    const doors = doorZones().filter((z, i) => doorOn(DOORS[i])); // a hidden zone = door kept shut or fully open: ignore it
     const info = tables.map((t) => { const f = frame(t); return { t, f, r: f.r, seats: seatSlots(t), warn: new Set() }; });
 
     for (const a of info) {
@@ -633,7 +635,9 @@
     // the room is fixed (measured): always use the built-in size, never a saved one
     delete out.roomW; delete out.roomL; delete out.nicheW; delete out.nicheFrom;
     // the IKEA folding table is always the same: 180 × 74 cm, 3 seats per long side, 1 per short
-    delete out.tableL; delete out.tableW; delete out.seatsLong; delete out.seatsShort;
+    delete out.seatsLong; delete out.seatsShort; // the IKEA table always seats 3 per long side, 1 per short (its size can be set)
+    delete out.showDoors; // replaced by one switch per door
+    delete out.showMargin; // the walkway band always starts hidden: switch it on by hand when wanted
     delete out.chairDepth; // no longer used: chairs are judged by their drawn square
     if (out.ctL === 120 && out.ctW === 80 && out.ctSL === 2 && out.ctSS === 1) Object.assign(out, { ctL: 160, ctSL: 3, ctSS: 2 }); // old custom-table defaults
     return out;
@@ -663,7 +667,7 @@
   const unb64url = (str) => Uint8Array.from(atob(str.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
   const pipe = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
   // settings that only fill the palette inputs, or the fixed room: never shared
-  const NOT_SHARED = ['rtN', 'rtCP', 'chairDepth', 'tableL', 'tableW', 'seatsLong', 'seatsShort', 'furnW', 'furnL', 'ctL', 'ctW', 'ctSL', 'ctSS', 'roomW', 'roomL', 'nicheW', 'nicheFrom'];
+  const NOT_SHARED = ['rtN', 'rtCP', 'chairDepth', 'seatsLong', 'seatsShort', 'furnW', 'furnL', 'ctL', 'ctW', 'ctSL', 'ctSS', 'roomW', 'roomL', 'nicheW', 'nicheFrom'];
 
   function shareData() {
     const s = {};
@@ -741,7 +745,7 @@
     const rfiles = Object.keys(repoLayouts).sort((a, b) => repoLayouts[a].name.localeCompare(repoLayouts[b].name));
     const opt = (v, n) => `<option value="${esc(v)}">${esc(n)}</option>`;
     list.innerHTML = '<option value="">Desades…</option>' +
-      (rfiles.length ? `<optgroup label="Al repositori (per a tothom)">${rfiles.map((f) => opt('r:' + f, repoLayouts[f].name)).join('')}</optgroup>` : '') +
+      (rfiles.length ? `<optgroup label="Al repositori">${rfiles.map((f) => opt('r:' + f, repoLayouts[f].name)).join('')}</optgroup>` : '') +
       (lnames.length ? `<optgroup label="En aquest navegador">${lnames.map((n) => opt('l:' + n, n)).join('')}</optgroup>` : '');
     list.value = [...list.options].some((o) => o.value === prev) ? prev : '';
   }
@@ -1092,7 +1096,7 @@
       else gap = { x: d.from, y: L, w: len, h: WALL + 1 };
       parts.push(`<rect x="${gap.x}" y="${gap.y}" width="${gap.w}" height="${gap.h}" fill="#e9c94a"/>`);
       const z = doorZones()[i];
-      if (S.showDoors) {
+      if (doorOn(d)) {
         const dp = doorPath(z);
         parts.push(`<g class="door">` +
           `<path d="${dp.area}" fill="#f2d34f" fill-opacity=".35" stroke="#c9a520" stroke-dasharray="5 4"/>` +

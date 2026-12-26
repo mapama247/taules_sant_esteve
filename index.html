@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Planificador Taules St. Esteve</title>
-  <link rel="stylesheet" href="style.css?v=86">
+  <link rel="stylesheet" href="style.css?v=91">
 </head>
 <body>
   <header>
@@ -100,15 +100,18 @@
         <h2>Visualització</h2>
         <label class="check"><input type="checkbox" data-key="showChairs"> Mostra les cadires (blau)</label>
         <label class="check"><input type="checkbox" data-key="showMargin" title="Desmarca-ho per ignorar el pas: les cadires i taules que hi siguin compten amb normalitat"> Marge de pas (vermell)</label>
-        <label class="check"><input type="checkbox" data-key="showDoors" title="Desmarca-ho si les portes es queden tancades o ben obertes: les cadires i taules dins l’obertura compten amb normalitat"> Obertura de les portes (groc)</label>
+        <label class="check"><input type="checkbox" data-key="showDoorL" title="Desmarca-ho si la porta del rebedor es queda tancada o ben oberta: les cadires i taules dins l’obertura compten amb normalitat"> Porta esquerra (groc)</label>
+        <label class="check"><input type="checkbox" data-key="showDoorR" title="Marca-ho si la porta del passadís s’ha de poder obrir i tancar: les cadires dins l’obertura es tornen vermelles"> Porta dreta (groc)</label>
         <label class="check"><input type="checkbox" data-key="showDims" title="Mides al llarg de les parets esquerra i dreta: portes, finestres, llar de foc i els trams entre ells"> Mides de les parets</label>
       </section>
 
       <details>
-        <summary>Mides dels elements</summary>
+        <summary>Mides dels elements (cm)</summary>
         <div class="grid">
-          <label>Marge de pas (cm)<input type="number" min="0" step="5" data-key="margin"></label>
-          <label>Mida cadires (cm)<input type="number" min="10" step="1" data-key="chairSize"></label>
+          <label>Llargada taula ikea<input type="number" min="30" step="1" data-key="tableL"></label>
+          <label>Amplada taula ikea<input type="number" min="30" step="1" data-key="tableW"></label>
+          <label>Marge de pas<input type="number" min="0" step="5" data-key="margin"></label>
+          <label>Mida cadires<input type="number" min="10" step="1" data-key="chairSize"></label>
         </div>
       </details>
 
@@ -144,6 +147,6 @@
     </div>
   </div>
   <div id="toast" role="status"></div>
-  <script src="app.js?v=86"></script>
+  <script src="app.js?v=91"></script>
 </body>
 </html>
