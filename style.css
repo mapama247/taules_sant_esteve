@@ -88,11 +88,15 @@ details[open] summary { margin-bottom: .6rem; }
 .palette { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
 .pal-item.wide { grid-column: 1 / -1; flex-direction: row; justify-content: flex-start; gap: .8rem; padding: .5rem .8rem; }
 .pal-item.wide .pal-table.v { width: 13px; height: 32px; flex-shrink: 0; }
-.pal-table.custom { border-style: dashed; }
-.fdims input[data-key=ctSL], .fdims input[data-key=ctSS] { width: 3em; }
+.pal-table.custom { background: #a8743f; border-color: #5e3d20; } /* rectangular table: a darker wood */
+.pal-round { width: 26px; height: 26px; flex-shrink: 0; border-radius: 50%; background: #a8743f; border: 2px solid #5e3d20; }
+/* seat and people counts: room for two digits next to the spin arrows */
+.fdims input[data-key=rtN], .fdims input[data-key=ctSL], .fdims input[data-key=ctSS] { width: 3.9em; }
 .pal-furn { width: 26px; height: 26px; background: #5f5f5f; border: 2px solid #2f2f2f; border-radius: 3px; flex-shrink: 0; }
 .furn-txt { display: flex; flex-direction: column; gap: .3rem; }
 .fdims { display: flex; align-items: center; gap: .3rem; color: var(--muted); font-size: .78rem; }
+/* the custom table's size and seats share a line when there's room (phones), and wrap otherwise */
+.fdims-row { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .9rem; }
 .fdims input { width: 4.2em; padding: .2rem .3rem; font-size: .8rem; cursor: text; }
 .pal-item {
   flex: 1;
@@ -149,16 +153,15 @@ input[type=text], input[type=number], select {
 
 .grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: .5rem .6rem;
+  grid-template-columns: 1fr; /* one setting per row: name on the left, value on the right */
+  gap: .45rem;
   margin-bottom: .4rem;
 }
-.grid label { display: flex; flex-direction: column; gap: .2rem; font-size: .76rem; color: var(--muted); }
-.grid input { width: 100%; }
+.grid label { display: flex; align-items: center; justify-content: space-between; gap: .6rem; font-size: .8rem; color: var(--muted); }
+.grid input { width: 5.5em; flex-shrink: 0; }
 
 label.check { display: flex; align-items: center; gap: .45rem; font-size: .88rem; margin: .25rem 0; }
 
-.help { margin: 0; padding-left: 1.1rem; font-size: .82rem; line-height: 1.45; color: #4a433b; }
 
 #stage {
   flex: 1;
@@ -219,18 +222,19 @@ label.check { display: flex; align-items: center; gap: .45rem; font-size: .88rem
 .tbl { cursor: grab; }
 .tbl.dragging { cursor: grabbing; }
 .tbl .top { fill: #c8955a; stroke: #7a5230; stroke-width: 1.5; }
+.tbl.custom .top { fill: #a8743f; stroke: #5e3d20; }
 /* selected: solid blue outline with a soft blue halo */
 .tbl.sel .top { stroke: var(--accent); stroke-width: 4; }
 .tbl .halo { fill: rgba(47, 111, 181, .18); stroke: none; }
-/* problem (overlap, walkway, door): red dashed outline and a "!" badge, wood colour kept */
+/* problem (overlap, outside the room): red dashed outline, wood colour kept */
 .tbl.warn .top { stroke: var(--danger); stroke-dasharray: 7 4; stroke-width: 3; }
 .tbl.sel.warn .top { stroke: var(--accent); stroke-dasharray: none; stroke-width: 4; }
-.tbl .badge circle { fill: var(--danger); }
-.tbl .badge text { fill: #fff; font-size: 15px; font-weight: 800; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.tbl .diam { fill: #fff; font-size: 11px; font-weight: 600; text-anchor: middle; dominant-baseline: central; pointer-events: none; opacity: .85; }
 .tbl .cnt { fill: #fff; font-size: 16px; font-weight: 700; text-anchor: middle; dominant-baseline: central; pointer-events: none; opacity: .9; }
 .chair { fill: #4f8fd6; stroke: #2a5d96; stroke-width: 1; }
 .chair.cramped { fill: #f0a43a; stroke: #a8661a; }
-.chair.lost { fill: #e0705f; stroke: #a8362a; opacity: .8; }
+.chair.tight { fill: #e0705f; stroke: #a8362a; } /* counts, but in the walkway or a door swing */
+.chair.lost { fill: rgba(224, 112, 95, .25); stroke: #a8362a; stroke-dasharray: 4 3; } /* doesn't fit: not counted */
 
 @media (max-width: 760px) {
   /* phones: the map with the edit buttons beside it on top, the panel below
@@ -247,6 +251,17 @@ label.check { display: flex; align-items: center; gap: .45rem; font-size: .88rem
     overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
   /* a finger on a palette card scrolls the panel; a tap still adds the element */
   .pal-item { touch-action: pan-y; }
+  /* the palette as a 2 × 2 grid: IKEA | custom, round | furniture */
+  .palette { gap: .45rem; }
+  .pal-item.wide { grid-column: auto; align-items: flex-start; gap: .45rem; padding: .45rem .5rem; }
+  .pal-item.wide .pal-table.v, .pal-round, .pal-furn { margin-top: .15rem; }
+  .pal-round, .pal-furn { width: 20px; height: 20px; }
+  .furn-txt { min-width: 0; gap: .25rem; }
+  .fdims { flex-wrap: wrap; }
+  /* narrower number boxes (no spin arrows on phones), so the custom table fits on one line */
+  .fdims input { width: 3.4em; }
+  .fdims input[data-key=rtN], .fdims input[data-key=ctSL], .fdims input[data-key=ctSS] { width: 3em; }
+  .fdims-row { column-gap: .6rem; }
   /* 16px inputs: phones don't zoom the page in when the size box gets focus */
   #furnEdit input { font-size: 16px; }
   .brand .sub { display: none; }

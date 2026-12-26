@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Planificador Taules St. Esteve</title>
-  <link rel="stylesheet" href="style.css?v=73">
+  <link rel="stylesheet" href="style.css?v=86">
 </head>
 <body>
   <header>
@@ -26,29 +26,46 @@
             <span class="pal-table v"></span>
             <span class="furn-txt">Taula plegable ikea
               <span class="fdims" id="defTableInfo"></span>
+              <span class="fdims" id="defTableSeats"></span>
             </span>
           </div>
           <div class="pal-item wide" data-kind="ct" title="Indica la mida i els seients, i després arrossega-la a la sala o fes-hi clic">
             <span class="pal-table v custom"></span>
-            <span class="furn-txt">Taula personalitzada
-              <span class="fdims">
-                <label title="Llargada"><input type="number" min="20" step="5" data-key="ctL" aria-label="Llargada de la taula personalitzada en cm"></label>
-                ×
-                <label title="Amplada"><input type="number" min="20" step="5" data-key="ctW" aria-label="Amplada de la taula personalitzada en cm"></label>
-                cm
+            <span class="furn-txt">Taula rectangular
+              <span class="fdims-row">
+                <span class="fdims">
+                  <label title="Llargada"><input type="number" min="20" step="5" data-key="ctL" aria-label="Llargada de la taula rectangular en cm"></label>
+                  ×
+                  <label title="Amplada"><input type="number" min="20" step="5" data-key="ctW" aria-label="Amplada de la taula rectangular en cm"></label>
+                  cm
+                </span>
+                <span class="fdims" title="Seients per costat llarg × per costat curt">
+                  Seients:
+                  <label title="Seients per costat llarg"><input type="number" min="0" step="1" data-key="ctSL" aria-label="Seients per costat llarg"></label>
+                  ×
+                  <label title="Seients per costat curt"><input type="number" min="0" step="1" data-key="ctSS" aria-label="Seients per costat curt"></label>
+                </span>
               </span>
-              <span class="fdims">
-                Seients:
-                <label title="Seients per costat llarg"><input type="number" min="0" step="1" data-key="ctSL" aria-label="Seients per costat llarg"></label>
-                llarg,
-                <label title="Seients per costat curt"><input type="number" min="0" step="1" data-key="ctSS" aria-label="Seients per costat curt"></label>
-                curt
+            </span>
+          </div>
+          <div class="pal-item wide" data-kind="rt" title="Indica quantes persones i quants cm per persona: el diàmetre surt d’aquí. Després arrossega-la a la sala o fes-hi clic">
+            <span class="pal-round"></span>
+            <span class="furn-txt">Taula rodona
+              <span class="fdims-row">
+                <span class="fdims">
+                  <label title="Persones"><input type="number" min="1" max="40" step="1" data-key="rtN" aria-label="Persones a la taula rodona"></label>
+                  persones
+                </span>
+                <span class="fdims">
+                  <label title="Centímetres de taula per persona"><input type="number" min="20" max="200" step="5" data-key="rtCP" aria-label="Centímetres per persona"></label>
+                  cm/persona
+                </span>
               </span>
             </span>
           </div>
           <div class="pal-item wide furn" data-kind="f" title="Indica la mida i després arrossega’l a la sala o fes-hi clic">
             <span class="pal-furn"></span>
-            <span class="furn-txt">Moble personalitzat
+            <span class="furn-txt">Moble rectangular
               <span class="fdims">
                 <label title="Amplada (d’esquerra a dreta)"><input type="number" min="5" step="5" data-key="furnW" aria-label="Amplada del moble en cm"></label>
                 ×
@@ -90,29 +107,11 @@
       <details>
         <summary>Mides dels elements</summary>
         <div class="grid">
-          <label>Llargada de la taula (cm)<input type="number" min="20" step="1" data-key="tableL"></label>
-          <label>Amplada de la taula (cm)<input type="number" min="20" step="1" data-key="tableW"></label>
-          <label>Seients per costat llarg<input type="number" min="0" step="1" data-key="seatsLong"></label>
-          <label>Seients per costat curt<input type="number" min="0" step="1" data-key="seatsShort"></label>
           <label>Marge de pas (cm)<input type="number" min="0" step="5" data-key="margin"></label>
-          <label>Fondària de la cadira (cm)<input type="number" min="0" step="5" data-key="chairDepth"></label>
-          <label>Mida dibuixada de la cadira (cm)<input type="number" min="10" step="1" data-key="chairSize"></label>
+          <label>Mida cadires (cm)<input type="number" min="10" step="1" data-key="chairSize"></label>
         </div>
       </details>
 
-      <details>
-        <summary>Ajuda</summary>
-        <ul class="help">
-          <li><b>Afegir:</b> arrossega o fes clic a un element d’<b>Afegeix elements</b>.</li>
-          <li><b>Girar:</b> doble clic o <b>R</b> (90°); la maneta <b>⟳</b> per a qualsevol angle.</li>
-          <li><b>Seleccionar diversos:</b> Ctrl+clic o arrossega un requadre.</li>
-          <li><b>Agrupar:</b> ajunta les taules sense espais i les mou com una de sola.</li>
-          <li><b>Moble:</b> doble clic per canviar-ne la mida.</li>
-          <li><b>Zoom (mòbil):</b> pessiga el plànol amb dos dits; mou-los per desplaçar-te.</li>
-          <li><b>Treure una cadira:</b> doble clic i <b>Esborra</b>. Per tornar-la a posar, selecciona la taula i fes doble clic al contorn.</li>
-          <li><b>Cadires:</b> <b style="color:#2a5d96">blau</b> compta · <b style="color:#a8661a">taronja</b> compta però va justa · <b style="color:#b5412f">vermell</b> no compta.</li>
-        </ul>
-      </details>
     </aside>
 
     <div id="stage">
@@ -145,6 +144,6 @@
     </div>
   </div>
   <div id="toast" role="status"></div>
-  <script src="app.js?v=73"></script>
+  <script src="app.js?v=86"></script>
 </body>
 </html>

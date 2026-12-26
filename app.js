@@ -13,11 +13,12 @@
     seatsLong: 3,      // people per long side
     seatsShort: 1,     // people per short side
     margin: 45,        // walkway along the walls: tables and chairs must stay out of it (while shown)
-    chairDepth: 45,    // space a seated person needs behind the table edge
-    chairSize: 34,     // size of the square chair drawn on the plan (display only)
+    chairSize: 34,     // size of the square chair drawn on the plan
     showChairs: true,
     furnW: 60,         // default size of a new custom furniture piece
     furnL: 60,
+    rtN: 6,            // a new round table: people around it
+    rtCP: 60,          // and cm of edge per person (the diameter follows)
     ctL: 160,          // default size and seats of a new custom table
     ctW: 80,
     ctSL: 3,
@@ -82,18 +83,23 @@
   // Elements are tables or custom furniture (kind 'f', own w × h, no seats).
   // A table uses the default size and seats from the settings, unless it is a
   // custom table with its own: tl × tw cm, sl seats per long side, ss per short side.
+  // A round table (kind 'c') seats n people with cp cm of edge each: its
+  // circumference is n × cp, so its diameter is n × cp / π.
   const isFurn = (t) => t.kind === 'f';
-  const isCustom = (t) => !isFurn(t) && t.tl != null;
+  const isRound = (t) => t.kind === 'c';
+  const roundDiam = (n, cp) => Math.max(30, Math.round(n * cp / Math.PI));
+  const isCustom = (t) => !isFurn(t) && !isRound(t) && t.tl != null;
   const tLen = (t) => (isCustom(t) ? t.tl : S.tableL);
   const tWid = (t) => (isCustom(t) ? t.tw : S.tableW);
   const seatsLong = (t) => (isCustom(t) ? t.sl : S.seatsLong);
   const seatsShort = (t) => (isCustom(t) ? t.ss : S.seatsShort);
-  const dims = (t) => (isFurn(t)
+  const dims = (t) => (isRound(t) ? { w: roundDiam(t.n, t.cp), h: roundDiam(t.n, t.cp) }
+    : isFurn(t)
     ? (t.rot ? { w: t.h, h: t.w } : { w: t.w, h: t.h })
     : (t.rot ? { w: tWid(t), h: tLen(t) } : { w: tLen(t), h: tWid(t) }));
   const dimsOf = (t) => dims(t);
   const customOf = (t) => (isCustom(t) ? { tl: t.tl, tw: t.tw, sl: t.sl, ss: t.ss } : {});
-  const specOf = (t) => ({ ...(isFurn(t) ? { kind: 'f', w: t.w, h: t.h } : {}), ...customOf(t), rot: t.rot, ...(t.a ? { a: t.a } : {}), ...(t.nc ? { nc: [...t.nc] } : {}) });
+  const specOf = (t) => ({ ...(isFurn(t) ? { kind: 'f', w: t.w, h: t.h } : {}), ...(isRound(t) ? { kind: 'c', n: t.n, cp: t.cp } : {}), ...customOf(t), rot: t.rot, ...(t.a ? { a: t.a } : {}), ...(t.nc ? { nc: [...t.nc] } : {}) });
 
   // Removed chairs are stored per table as seat keys ('top0', 'left2', …),
   // named after the side of the unrotated footprint. When a turn relabels the
@@ -109,7 +115,7 @@
       const r = rot;
       list = list.map((key) => {
         const m = /^([a-z]+)(\d+)$/.exec(key);
-        if (!m) return key;
+        if (!m || m[1] === 'c') return key; // round tables: chairs turn with the table
         const side = m[1], i = Number(m[2]);
         // top→right and bottom→left keep the order; right→bottom and left→top reverse it
         const rev = side === 'right' || side === 'left';
@@ -133,7 +139,7 @@
   const DEG = Math.PI / 180;
   function frame(t) {
     const r = rectOf(t), a = angOf(t);
-    return { r, a, c: { x: r.x + r.w / 2, y: r.y + r.h / 2 }, cos: Math.cos(a * DEG), sin: Math.sin(a * DEG) };
+    return { r, a, c: { x: r.x + r.w / 2, y: r.y + r.h / 2 }, cos: Math.cos(a * DEG), sin: Math.sin(a * DEG), round: isRound(t) ? r.w / 2 : 0 };
   }
   const toGlobal = (f, p) => { const dx = p.x - f.c.x, dy = p.y - f.c.y; return { x: f.c.x + dx * f.cos - dy * f.sin, y: f.c.y + dx * f.sin + dy * f.cos }; };
   const toLocal = (f, p) => { const dx = p.x - f.c.x, dy = p.y - f.c.y; return { x: f.c.x + dx * f.cos + dy * f.sin, y: f.c.y - dx * f.sin + dy * f.cos }; };
@@ -146,6 +152,22 @@
   const rectIn = (f, r, g) => corners(r).map((p) => toLocal(g, toGlobal(f, p))); // f-local rect as a polygon in g-local coords
   const aligned = (deg) => { const m = ((deg % 90) + 90) % 90; return m < 0.01 || m > 89.99; };
   const oddTurn = (deg) => Math.abs(Math.round(deg / 90)) % 2 === 1;
+  // the element's outline in its local coordinates (a round table: a 32-gon), inset by d
+  function localPoly(f, d = 0) {
+    if (!f.round) return corners(shrink(f.r, d));
+    const R = Math.max(0, f.round - d);
+    return Array.from({ length: 32 }, (_, i) => ({ x: f.c.x + R * Math.cos(i * Math.PI / 16), y: f.c.y + R * Math.sin(i * Math.PI / 16) }));
+  }
+  const polyIn = (f, ps, g) => ps.map((p) => toLocal(g, toGlobal(f, p))); // f-local points in g-local coords
+  // sample points (room coordinates) inside an f-local convex polygon
+  function polySamples(f, poly, N = 8) {
+    const b = bboxPts(poly), out = [];
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+      const p = { x: b.x + (i + 0.5) * b.w / N, y: b.y + (j + 0.5) * b.h / N };
+      if (inPoly(poly, p)) out.push(toGlobal(f, p));
+    }
+    return out;
+  }
   const aabbOf = (t) => (angOf(t) ? bboxPts(globalPoly(frame(t), rectOf(t))) : rectOf(t));
   const shrink = (r, d) => ({ x: r.x + d, y: r.y + d, w: Math.max(0, r.w - 2 * d), h: Math.max(0, r.h - 2 * d) });
   const inRects = (rects, p) => rects.some((q) => p.x >= q.x && p.x <= q.x + q.w && p.y >= q.y && p.y <= q.y + q.h);
@@ -256,6 +278,7 @@
 
   // do the elements of frames fa and fb overlap by more than 2 cm?
   function overlapsF(fa, fb) {
+    if (fa.round || fb.round) return polysIntersect(localPoly(fa, 1), polyIn(fb, localPoly(fb, 1), fa));
     if (aligned(fb.a - fa.a)) {
       const q = bboxPts(rectIn(fb, fb.r, fa)), r = fa.r;
       return ov(r.x, r.x + r.w, q.x, q.x + q.w) > 2 && ov(r.y, r.y + r.h, q.y, q.y + q.h) > 2;
@@ -273,10 +296,15 @@
 
   // Seat slots around a table: each long side is split into seatsLong equal
   // slots, each short side into seatsShort. Each slot has a "chair zone": the
-  // area right outside the table edge where the person sits.
+  // strip outside the table edge, as deep as the drawn chair (gap + square).
+  const CHAIR_GAP = 4; // cm between the table edge and a drawn chair
   function seatSlots(t) {
     if (isFurn(t)) return [];
-    const r = rectOf(t), cd = S.chairDepth;
+    if (isRound(t)) { // n chairs evenly around, the first at the top (turned with the table)
+      const n = Math.max(0, Math.floor(t.n || 0));
+      return Array.from({ length: n }, (_, i) => ({ side: 'c', ang: (t.rot ? 90 : 0) - 90 + i * 360 / n, key: 'c' + i, state: 'free' }));
+    }
+    const r = rectOf(t), cd = CHAIR_GAP + S.chairSize;
     const horizLong = !t.rot; // top/bottom edges are the long ones when rot = 0
     const out = [];
     const sides = [
@@ -304,8 +332,19 @@
 
   // The chair square as drawn: chairSize wide, 4 cm out from the table edge,
   // centred on its slot (local coordinates of the table, like seat.zone).
+  // Centre of a round table's chair, and the chair as a polygon (any seat), local coordinates.
+  function roundChairCentre(seat, r) {
+    const d = r.w / 2 + CHAIR_GAP + S.chairSize / 2, a = seat.ang * DEG;
+    return { x: r.x + r.w / 2 + d * Math.cos(a), y: r.y + r.h / 2 + d * Math.sin(a) };
+  }
+  function seatPoly(seat, r, inset = 0) {
+    if (seat.side !== 'c') return corners(shrink(chairRect(seat, r), inset));
+    const c = roundChairCentre(seat, r), h = S.chairSize / 2 - inset, a = seat.ang * DEG, ca = Math.cos(a), sa = Math.sin(a);
+    return [[-h, -h], [h, -h], [h, h], [-h, h]].map(([u, v]) => ({ x: c.x + u * ca - v * sa, y: c.y + u * sa + v * ca }));
+  }
+
   function chairRect(seat, r) {
-    const z = seat.zone, cs = S.chairSize, gap = 4;
+    const z = seat.zone, cs = S.chairSize, gap = CHAIR_GAP;
     const mx = z.x + z.w / 2 - cs / 2, my = z.y + z.h / 2 - cs / 2;
     if (seat.side === 'top') return { x: mx, y: r.y - gap - cs, w: cs, h: cs };
     if (seat.side === 'bottom') return { x: mx, y: r.y + r.h + gap, w: cs, h: cs };
@@ -331,6 +370,7 @@
 
   // slotCoveredBy for a seat of the element in frame fa and an obstacle in frame fb
   function coveredF(seat, fa, fb) {
+    if (fb.round) return null; // nothing is pushed flush against a curve: its chairs just touch
     const pb = rectIn(fb, fb.r, fa);
     if (aligned(fb.a - fa.a)) return slotCoveredBy(seat, bboxPts(pb));
     // at an angle to each other: lost when the obstacle fills enough of the chair zone
@@ -348,68 +388,60 @@
     const info = tables.map((t) => { const f = frame(t); return { t, f, r: f.r, seats: seatSlots(t), warn: new Set() }; });
 
     for (const a of info) {
-      // table placement problems
-      // furniture may stand against the walls; tables must keep the walkway free
-      // (a hidden margin is ignored: only leaving the room counts then)
+      // the only problems marked on an element: leaving the room, or overlapping
+      // another element (by more than 2 cm: hand-placed tables are rarely exact)
       if (fracIn(a.f, a.r, floor) < 0.999) a.warn.add('outside');
-      else if (useMargin && !isFurn(a.t) && fracIn(a.f, a.r, inner) < 0.999) a.warn.add('margin');
-      if (doors.some((dz) => hitsDoorF(a.f, a.r, dz))) a.warn.add('door');
-      // overlaps of up to 2 cm count as touching (hand-placed tables are rarely exact)
       for (const b of info) {
         if (b === a) continue;
         if (overlapsF(a.f, b.f)) a.warn.add('overlap');
       }
-
-      // seats
-      for (const seat of a.seats) {
-        if (a.t.nc && a.t.nc.includes(seat.key)) { seat.state = 'removed'; continue; } // chair taken away by hand
-        const cover = info.filter((b) => b !== a).map((b) => coveredF(seat, a.f, b.f)).filter(Boolean);
-        if (cover.length) { seat.state = cover.includes('joined') ? 'joined' : 'blocked'; continue; }
-        if (S.chairDepth > 0 && fracIn(a.f, seat.zone, floor) < 0.8) { seat.state = 'wall'; continue; }
-        if (S.chairDepth > 0 && doors.some((dz) => doorFracF(a.f, seat.zone, dz) > 0.2)) { seat.state = 'door'; continue; }
-        // a chair that visibly reaches into the walkway band is lost (judged on the chair as drawn)
-        if (S.chairDepth > 0 && useMargin && fracIn(a.f, shrink(chairRect(seat, a.r), 0.5), inner) < 0.999) { seat.state = 'margin'; continue; }
-      }
     }
 
-    // back-to-back chairs that don't have enough room between them
+    // Seats. A chair is hidden where another element is pushed right against
+    // its side of the table (tables joined). Otherwise it's drawn, and counts;
+    // it turns red ('touch') when its square touches anything: a wall, the
+    // walkway band or a door swing (while shown), another table, a piece of
+    // furniture or another chair. Whether there's really room is left to the eye.
+    const chairPoly = (a, seat) => seatPoly(seat, a.r, 0.5);
+    for (const a of info) {
+      for (const seat of a.seats) {
+        if (a.t.nc && a.t.nc.includes(seat.key)) { seat.state = 'removed'; continue; } // chair taken away by hand
+        if (seat.side !== 'c' && info.some((b) => b !== a && coveredF(seat, a.f, b.f) === 'joined')) { seat.state = 'joined'; continue; }
+        let hit;
+        if (seat.side !== 'c') {
+          const cr = chairRect(seat, a.r), crIn = shrink(cr, 0.5);
+          hit = fracIn(a.f, crIn, floor) < 0.999 ||               // a wall
+            (useMargin && fracIn(a.f, crIn, inner) < 0.999) ||    // the walkway
+            doors.some((dz) => hitsDoorF(a.f, cr, dz));           // a door swing
+        } else { // a round table's chair stands at an angle: judged on sample points
+          const pts = polySamples(a.f, chairPoly(a, seat));
+          hit = pts.some((p) => !inRects(floor, p)) || (useMargin && pts.some((p) => !inRects(inner, p))) ||
+            doors.some((dz) => pts.some((p) => inSwing(dz, p)));
+        }
+        // a table or piece of furniture
+        if (hit || info.some((b) => b !== a && polysIntersect(chairPoly(a, seat), polyIn(b.f, localPoly(b.f), a.f)))) seat.state = 'touch';
+      }
+    }
+    // chairs touching chairs of other tables
     for (const a of info) {
       for (const sa of a.seats) {
-        if (sa.state !== 'free') continue;
+        if (sa.state === 'removed' || sa.state === 'joined') continue;
         for (const b of info) {
           if (b === a) continue;
-          for (const sb of b.seats) {
-            if (sb.state !== 'free' && sb.state !== 'cramped') continue;
-            const rel = b.f.a - a.f.a;
-            if (!aligned(rel)) { // at an angle: cramped when the chair zones overlap noticeably
-              const pb = rectIn(b.f, sb.zone, a.f), za = sa.zone, N = 6;
-              let n = 0;
-              for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (inPoly(pb, { x: za.x + (i + 0.5) * za.w / N, y: za.y + (j + 0.5) * za.h / N })) n++;
-              if (n / (N * N) > 0.15) { sa.state = 'cramped'; break; }
-              continue;
-            }
-            if ((sb.horiz !== oddTurn(rel)) !== sa.horiz) continue;
-            const za = sa.zone, zb = (a.f.a || b.f.a) ? bboxPts(rectIn(b.f, sb.zone, a.f)) : sb.zone;
-            const depth = sa.horiz ? ov(za.y, za.y + za.h, zb.y, zb.y + zb.h) : ov(za.x, za.x + za.w, zb.x, zb.x + zb.w);
-            const lat = sa.horiz ? ov(za.x, za.x + za.w, zb.x, zb.x + zb.w) : ov(za.y, za.y + za.h, zb.y, zb.y + zb.h);
-            if (depth > 8 && lat > 10) { sa.state = 'cramped'; break; }
-          }
-          if (sa.state === 'cramped') break;
+          if (b.seats.some((sb) => sb.state !== 'removed' && sb.state !== 'joined' &&
+            polysIntersect(chairPoly(a, sa), polyIn(b.f, seatPoly(sb, b.r), a.f)))) { sa.state = 'touch'; break; }
         }
       }
     }
 
-    let total = 0, cramped = 0, lostWall = 0, lostDoor = 0;
+    let total = 0;
     for (const a of info) {
       a.count = 0;
       for (const s of a.seats) {
-        if (s.state === 'free' || s.state === 'cramped') { a.count++; total++; }
-        if (s.state === 'cramped') cramped++;
-        if (s.state === 'wall') lostWall++;
-        if (s.state === 'door') lostDoor++;
+        if (s.state === 'free' || s.state === 'touch') { a.count++; total++; } // every chair drawn counts
       }
     }
-    return { info, total, cramped, lostWall, lostDoor };
+    return { info, total };
   }
 
   /* ---------- dragging ---------- */
@@ -454,7 +486,7 @@
     const { w, h } = dims(probe);
     const inner = regionRects(S.margin);
     const others = tables.map(aabbOf);
-    const tries = [S.chairDepth * 2, 0];
+    const tries = [(CHAIR_GAP + S.chairSize) * 2, 0];
     for (const gap of tries) {
       for (let y = S.margin; y + h <= S.roomL - S.margin + 0.01; y += GRID) {
         for (let x = S.margin; x + w <= S.roomW - S.margin + 0.01; x += GRID) {
@@ -600,6 +632,9 @@
     const out = { ...(s || {}) };
     // the room is fixed (measured): always use the built-in size, never a saved one
     delete out.roomW; delete out.roomL; delete out.nicheW; delete out.nicheFrom;
+    // the IKEA folding table is always the same: 180 × 74 cm, 3 seats per long side, 1 per short
+    delete out.tableL; delete out.tableW; delete out.seatsLong; delete out.seatsShort;
+    delete out.chairDepth; // no longer used: chairs are judged by their drawn square
     if (out.ctL === 120 && out.ctW === 80 && out.ctSL === 2 && out.ctSS === 1) Object.assign(out, { ctL: 160, ctSL: 3, ctSS: 2 }); // old custom-table defaults
     return out;
   }
@@ -610,8 +645,9 @@
       ...(t.g ? { g: Number(t.g) } : {}),
       ...(Number(t.a) ? { a: round1(Math.max(-45, Math.min(45, Number(t.a)))) } : {}),
       ...(t.kind === 'f' ? { kind: 'f', w: Math.max(5, Number(t.w) || 60), h: Math.max(5, Number(t.h) || 60) } : {}),
-      ...(t.kind !== 'f' && Array.isArray(t.nc) && t.nc.length ? { nc: t.nc.filter((k) => /^(top|bottom|left|right)\d+$/.test(k)) } : {}),
-      ...(t.kind !== 'f' && t.tl != null ? {
+      ...(t.kind === 'c' ? { kind: 'c', n: Math.max(1, Math.min(40, Math.floor(Number(t.n) || 6))), cp: Math.max(20, Math.min(200, Number(t.cp) || 60)) } : {}),
+      ...(t.kind !== 'f' && Array.isArray(t.nc) && t.nc.length ? { nc: t.nc.filter((k) => /^((top|bottom|left|right)\d+|c\d+)$/.test(k)) } : {}),
+      ...(t.kind !== 'f' && t.kind !== 'c' && t.tl != null ? {
         tl: Math.max(20, Number(t.tl) || 120), tw: Math.max(20, Number(t.tw) || 80),
         sl: Math.max(0, Math.floor(Number(t.sl) || 0)), ss: Math.max(0, Math.floor(Number(t.ss) || 0)),
       } : {}),
@@ -627,7 +663,7 @@
   const unb64url = (str) => Uint8Array.from(atob(str.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
   const pipe = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
   // settings that only fill the palette inputs, or the fixed room: never shared
-  const NOT_SHARED = ['furnW', 'furnL', 'ctL', 'ctW', 'ctSL', 'ctSS', 'roomW', 'roomL', 'nicheW', 'nicheFrom'];
+  const NOT_SHARED = ['rtN', 'rtCP', 'chairDepth', 'tableL', 'tableW', 'seatsLong', 'seatsShort', 'furnW', 'furnL', 'ctL', 'ctW', 'ctSL', 'ctSS', 'roomW', 'roomL', 'nicheW', 'nicheFrom'];
 
   function shareData() {
     const s = {};
@@ -636,6 +672,7 @@
       s[k] = S[k];
     }
     return { ...(Object.keys(s).length ? { s } : {}), t: tables.map((t) => (isFurn(t) ? [round1(t.x), round1(t.y), t.rot, t.g || 0, t.w, t.h, ...(t.a ? [t.a] : [])]
+      : isRound(t) ? [round1(t.x), round1(t.y), t.rot, t.g || 0, t.a || 0, t.nc || null, { c: [t.n, t.cp] }]
       : isCustom(t) ? [round1(t.x), round1(t.y), t.rot, t.g || 0, t.a || 0, t.nc || null, [t.tl, t.tw, t.sl, t.ss]]
       : t.nc ? [round1(t.x), round1(t.y), t.rot, t.g || 0, t.a || 0, t.nc]
       : t.a ? [round1(t.x), round1(t.y), t.rot, t.g || 0, t.a] : t.g ? [round1(t.x), round1(t.y), t.rot, t.g] : [round1(t.x), round1(t.y), t.rot])) };
@@ -665,7 +702,7 @@
 
   function applyShared(data) {
     S = { ...DEFAULTS, ...fixSettings(data.s) };
-    tables = sanitizeTables((data.t || []).map((a) => ({ x: a[0], y: a[1], rot: a[2], g: a[3], ...(a.length >= 6 && typeof a[5] === 'number' ? { kind: 'f', w: a[4], h: a[5], a: a[6] } : { a: a[4], nc: a[5], ...(Array.isArray(a[6]) ? { tl: a[6][0], tw: a[6][1], sl: a[6][2], ss: a[6][3] } : {}) }) })));
+    tables = sanitizeTables((data.t || []).map((a) => ({ x: a[0], y: a[1], rot: a[2], g: a[3], ...(a.length >= 6 && typeof a[5] === 'number' ? { kind: 'f', w: a[4], h: a[5], a: a[6] } : { a: a[4], nc: a[5], ...(Array.isArray(a[6]) ? { tl: a[6][0], tw: a[6][1], sl: a[6][2], ss: a[6][3] } : {}), ...(a[6] && Array.isArray(a[6].c) ? { kind: 'c', n: a[6].c[0], cp: a[6].c[1] } : {}) }) })));
     nextId = tables.length + 1;
     sel = new Set();
     history.replaceState(null, '', location.pathname + location.search);
@@ -821,9 +858,10 @@
     const p = pos || findFreeSpot(spec);
     const t = { id: nextId++, x: round1(p.x), y: round1(p.y), rot: spec.rot ? 1 : 0 };
     if (isFurn(spec)) Object.assign(t, { kind: 'f', w: spec.w, h: spec.h });
+    if (isRound(spec)) Object.assign(t, { kind: 'c', n: spec.n, cp: spec.cp });
     if (spec.a) t.a = spec.a;
     if (spec.nc && spec.nc.length) t.nc = [...spec.nc];
-    if (!isFurn(spec) && spec.tl != null) Object.assign(t, customOf(spec));
+    if (isCustom(spec)) Object.assign(t, customOf(spec));
     tables.push(t);
     sel = new Set([t.id]);
     return t;
@@ -1095,6 +1133,7 @@
       const { t, r } = a;
       const cls = ['tbl'];
       if (isFurn(t)) cls.push('furn');
+      if (isCustom(t) || isRound(t)) cls.push('custom'); // rectangular and round tables: darker wood
       if (sel.has(t.id)) cls.push('sel');
       if (a.warn.size) cls.push('warn');
       if (drag && drag.moving.has(t)) cls.push('dragging');
@@ -1103,25 +1142,36 @@
         for (const s of a.seats) {
           if (s.state === 'joined') continue; // that side is pushed against another table: no chair
           if (s.state === 'removed' && !sel.has(t.id)) continue; // taken away: shown only while its table is selected
-          const c = chairRect(s, r);
-          const cc = s.state === 'removed' ? ' gone' : s.state === 'cramped' ? ' cramped' : s.state === 'free' ? '' : ' lost';
+          const cc = s.state === 'removed' ? ' gone' : s.state === 'touch' ? ' tight' : '';
           const picked = chairSel && chairSel.id === t.id && chairSel.key === s.key ? ' csel' : '';
-          chairs += `<rect class="chair${cc}${picked}" data-seat="${s.key}" x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="4">` +
+          let shape;
+          if (s.side === 'c') { // round table: the chair faces the centre
+            const m = roundChairCentre(s, r), cs = S.chairSize;
+            shape = `x="${m.x - cs / 2}" y="${m.y - cs / 2}" width="${cs}" height="${cs}" transform="rotate(${s.ang} ${m.x} ${m.y})"`;
+          } else {
+            const c = chairRect(s, r);
+            shape = `x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}"`;
+          }
+          chairs += `<rect class="chair${cc}${picked}" data-seat="${s.key}" ${shape} rx="4">` +
             `<title>${s.state === 'removed' ? 'Cadira treta: fes-hi doble clic per tornar-la a posar' : 'Fes doble clic per escollir aquesta cadira i després Esborra per treure-la'}</title></rect>`;
         }
       }
       const WARN_TEXT = { overlap: 'se solapa amb un altre element', outside: 'és fora de la sala', margin: 'és dins el marge de pas', door: 'tapa una porta' };
-      const what = isFurn(t) ? `Moble de ${t.w} × ${t.h} cm` : isCustom(t) ? `Taula de ${t.tl} × ${t.tw} cm` : 'Aquesta taula';
-      const tip = a.warn.size ? `<title>${what} ${[...a.warn].map((k) => WARN_TEXT[k]).join(', ')}</title>` : isFurn(t) ? `<title>${what} (doble clic per canviar-ne la mida)</title>` : isCustom(t) ? `<title>${what}</title>` : '';
-      const halo = sel.has(t.id) ? `<rect class="halo" x="${r.x - 7}" y="${r.y - 7}" width="${r.w + 14}" height="${r.h + 14}" rx="8"/>` : '';
-      const badge = a.warn.size ? `<g class="badge"><circle cx="${r.x + 13}" cy="${r.y + 13}" r="10"/><text x="${r.x + 13}" y="${r.y + 13}">!</text></g>` : '';
+      const what = isFurn(t) ? `Moble de ${t.w} × ${t.h} cm` : isCustom(t) ? `Taula de ${t.tl} × ${t.tw} cm`
+        : isRound(t) ? `Taula rodona de Ø ${r.w} cm (${t.n} persones, ${t.cp} cm cadascuna)` : 'Aquesta taula';
+      const tip = a.warn.size ? `<title>${what} ${[...a.warn].map((k) => WARN_TEXT[k]).join(', ')}</title>` : isFurn(t) ? `<title>${what} (doble clic per canviar-ne la mida)</title>` : isCustom(t) || isRound(t) ? `<title>${what}</title>` : '';
+      const halo = sel.has(t.id) ? `<rect class="halo" x="${r.x - 7}" y="${r.y - 7}" width="${r.w + 14}" height="${r.h + 14}" rx="${isRound(t) ? r.w / 2 + 7 : 8}"/>` : '';
       const tilt = a.f.a ? ` transform="rotate(${a.f.a} ${a.f.c.x} ${a.f.c.y})"` : '';
       const upright = a.f.a ? ` transform="rotate(${-a.f.a} ${a.f.c.x} ${a.f.c.y})"` : ''; // keep the numbers level
       parts.push(`<g class="${cls.join(' ')}" data-id="${t.id}"${tilt}>${tip}${halo}${chairs}` +
-        `<rect class="top" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="3"/>${badge}` +
+        (isRound(t) ? `<circle class="top" cx="${r.x + r.w / 2}" cy="${r.y + r.h / 2}" r="${r.w / 2}"/>`
+          : `<rect class="top" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="3"/>`) +
         (isFurn(t)
           ? (Math.min(r.w, r.h) >= 30 ? `<text class="dim" x="${r.x + r.w / 2}" y="${r.y + r.h / 2}" font-size="${Math.min(14, r.w / 5)}"${upright}>${t.w}×${t.h}</text>` : '')
-          : `<text class="cnt" x="${r.x + r.w / 2}" y="${r.y + r.h / 2}"${upright}>${a.count}</text>`) + `</g>`);
+          : isRound(t) // round table: the people count, and its diameter below
+            ? `<g${upright}><text class="cnt" x="${r.x + r.w / 2}" y="${r.y + r.h / 2 - 7}">${a.count}</text>` +
+              `<text class="diam" x="${r.x + r.w / 2}" y="${r.y + r.h / 2 + 11}">Ø ${r.w} cm</text></g>`
+            : `<text class="cnt" x="${r.x + r.w / 2}" y="${r.y + r.h / 2}"${upright}>${a.count}</text>`) + `</g>`);
     }
 
     // dashed outline around each group, so you can see what belongs together
@@ -1161,7 +1211,9 @@
     // counter
     $('#seatCount').textContent = A.total;
     const defInfo = $('#defTableInfo');
-    if (defInfo) defInfo.textContent = `${S.tableL} × ${S.tableW} cm · ${2 * (S.seatsLong + S.seatsShort)} places`;
+    if (defInfo) defInfo.textContent = `${S.tableL} × ${S.tableW} cm`;
+    const defSeats = $('#defTableSeats');
+    if (defSeats) defSeats.textContent = `${2 * (S.seatsLong + S.seatsShort)} places`;
     $('#seatLbl').textContent = A.total === 1 ? 'persona' : 'persones';
     if (lastTotal !== null && lastTotal !== A.total) {
       const c = $('#counter');
@@ -1309,6 +1361,8 @@
       const kind = el.dataset.kind;
       const spec = kind === 'f'
         ? { kind: 'f', w: Math.max(5, S.furnW || 60), h: Math.max(5, S.furnL || 60), rot: 0 }
+        : kind === 'rt' // round table
+          ? { kind: 'c', n: Math.max(1, Math.min(40, Math.floor(S.rtN || 6))), cp: Math.max(20, Math.min(200, S.rtCP || 60)), rot: 0 }
         : kind === 'ct' // custom table, placed lengthwise (long side top to bottom)
           ? { rot: 1, tl: Math.max(20, S.ctL || 120), tw: Math.max(20, S.ctW || 80), sl: Math.max(0, Math.floor(S.ctSL || 0)), ss: Math.max(0, Math.floor(S.ctSS || 0)) }
           : { rot: 1 }; // the default table, lengthwise

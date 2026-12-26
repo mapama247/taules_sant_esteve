@@ -8,8 +8,10 @@ A drag-and-drop planner for arranging lunch tables in the living room, for big f
 
 - Drag a table from **Add elements** into the room, or click one to drop it in the first free spot.
 - On a first visit the room already holds the usual furniture: the TV cabinet (120 × 60 cm) against the right wall, above the fireplace, and a 160 × 45 cm piece along the top wall. **Buidar** puts them back in place. They're ordinary furniture: move, resize or delete them if they have been taken out. The starting layout is `DEFAULT_LAYOUT` at the top of `app.js`.
-- **Taula plegable ikea** is the default table (its size and seats are set under *Mides dels elements*). **Taula personalitzada** is a table with its own length × width and seats per long and short side, typed in before adding it; changing the default table size doesn't affect it.
-- **Custom furniture** (dark grey) is for anything else that takes up floor space, like a sideboard or a plant. Type its width × length (60 × 60 cm by default), then add it the same way. It has no seats, may stand against a wall, and blocks any chair that would end up where it is. Double-click a piece in the room to change its size; it stays centred where it is.
+- **Taula plegable ikea** is the default table (always 180 × 74 cm, seating 3 per long side and 1 per short side). **Taula rectangular** is a table with its own length × width and seats per long and short side, typed in before adding it; changing the default table size doesn't affect it.
+- **Taula rodona** is a round table: type how many people sit at it and how many cm of edge each one gets (60 by default). Its circumference is people × cm, so the diameter is that divided by π (6 people × 60 cm ≈ Ø 115 cm), shown on the table in the plan. The chairs stand evenly around it, facing the centre, and turn red when they touch something, like any other chair.
+- On phones the four cards sit in a 2 × 2 grid: IKEA table and rectangular table, then round table and rectangular furniture.
+- **Moble rectangular** (dark grey custom furniture) is for anything else that takes up floor space, like a sideboard or a plant. Type its width × length (60 × 60 cm by default), then add it the same way. It has no seats, may stand against a wall, and blocks any chair that would end up where it is. Double-click a piece in the room to change its size; it stays centred where it is.
 - Drag tables to move them; they follow the mouse freely, to the centimetre. Group pushes tables together with no gaps.
 - Rotate by 90° with R, a double-click or the Rotate button. To turn to any angle, drag the round handle above the selection (1° steps, pulled onto multiples of 15°; Shift for 15° steps only). Tilted elements are checked for overlaps, walls, the walkway and doors like straight ones; group tilted tables to push them together.
 - Select several tables with Ctrl- or Shift-click, by dragging a box on the empty floor, or with Ctrl+A. Dragging any selected table moves the whole group, and rotate, duplicate, delete and the arrow keys apply to all of them.
@@ -20,16 +22,15 @@ A drag-and-drop planner for arranging lunch tables in the living room, for big f
 
 ## Seat counting
 
-- A table seats 3 people on each long side and 1 on each short side (both can be changed in the settings).
-- A seat is lost when another table covers at least half of it. Two tables joined on the long side seat 10, not 16.
-- The walkway margin is the band along the walls that must stay free for walking. While it is shown, tables and chairs must stay out of it: a chair that reaches into it turns red and isn't counted. Untick "Walkway margin" to ignore it; then a seat is lost only when there is less than one chair depth to the wall. Likewise, while "Door clearance" is ticked, a chair that would block a doorway is lost.
+- A table seats 3 people on each long side and 1 on each short side.
+- Where another table or piece of furniture is pushed right against a side, that side's chairs disappear: two tables joined on the long side seat 10, not 16.
+- Every chair drawn counts. A chair turns **red** when its square touches something: a wall, the walkway margin (while shown), a door swing (while shown), another table, a piece of furniture or another table's chair. Otherwise it's **blue**. Whether a red chair really has room is left to your eye.
 - To remove a single chair, double-click it and press Delete (button or key). It stays removed when the table is moved, rotated, duplicated or shared. While the table is selected, removed chairs show as dashed outlines; double-click one to bring the chair back.
-- Chair colours: blue chairs count. Orange chairs are back-to-back with another table's chairs and have too little room between them, but they still count. Red chairs don't count, because they are too close to a wall or another table, reach into the walkway margin, or block a door.
-- A table with a problem (overlapping another table, in the walkway margin, or blocking a door) gets a red dashed outline and a "!" badge. Hover over it to see what's wrong.
+- Tables are only marked (red dashed outline) when they overlap another element or stand outside the room. Hover over one to see what's wrong.
 
 ## Settings
 
-Table size, seats per side, walkway margin, chair depth and door clearance can be changed in the side panel. The room itself is fixed: its measurements are the defaults at the top of `app.js`. They are stored in the browser with the current layout. Layouts can be saved by name, or shared with a link that contains the whole setup.
+The walkway margin and the drawn chair size can be changed in the side panel; the IKEA table is fixed at 180 × 74 cm with 3 + 1 seats per side (`DEFAULTS` in `app.js`). The room itself is fixed: its measurements are the defaults at the top of `app.js`. They are stored in the browser with the current layout. Layouts can be saved by name, or shared with a link that contains the whole setup.
 
 ## Keeping layouts for next year
 
