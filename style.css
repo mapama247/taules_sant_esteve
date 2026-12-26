@@ -319,7 +319,12 @@ label.check { display: flex; align-items: center; gap: .45rem; font-size: .88rem
 #furnEdit[hidden] { display: none; }
 #furnEdit .fe-title { font-weight: 700; margin-bottom: .35rem; color: #4a443d; }
 #furnEdit .fe-row { display: flex; align-items: center; gap: .35rem; }
-#furnEdit input { width: 4.2rem; padding: .25rem .35rem; }
+#furnEdit input { width: 3.6rem; padding: .25rem .35rem; text-align: center; appearance: textfield; -moz-appearance: textfield; }
+#furnEdit input::-webkit-inner-spin-button, #furnEdit input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+#furnEdit #feSeats { margin-top: .35rem; }
+#furnEdit #feSeats input { width: 2.6rem; }
+#furnEdit #feSeats[hidden], #furnEdit .fe-note[hidden] { display: none; }
+#furnEdit .fe-note { margin: .35rem 0 0; font-size: .75rem; color: var(--muted); max-width: 16rem; }
 @media print { #furnEdit { display: none !important; } }
 .gh-status { margin: .5rem 0 0; font-size: .75rem; color: #7a6f63; line-height: 1.35; }
 .gh-status a { color: inherit; }

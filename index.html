@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Planificador Taules St. Esteve</title>
-  <link rel="stylesheet" href="style.css?v=91">
+  <link rel="stylesheet" href="style.css?v=93">
 </head>
 <body>
   <header>
@@ -123,7 +123,7 @@
 
     <nav id="toolbar" aria-label="Eines d’edició">
       <button id="btnRotate" title="Gira la selecció 90° (R o doble clic)"><span class="ic">⟳</span>Gira</button>
-      <button id="btnDup" title="Duplica la selecció (Ctrl+D)"><span class="ic">⧉</span>Duplica</button>
+      <button id="btnResize" title="Canvia la mida de l’element seleccionat (Ctrl+D duplica)"><span class="ic">⤡</span>Mida</button>
       <button id="btnDel" class="danger" title="Esborra la selecció o la cadira escollida (Supr)"><span class="ic">✕</span>Esborra</button>
       <hr>
       <button id="btnGroup" title="Ajunta les taules seleccionades en un grup (Ctrl+G)"><span class="ic">▣</span>Agrupa</button>
@@ -136,17 +136,24 @@
     </nav>
   </main>
 
-  <div id="furnEdit" role="dialog" aria-label="Mida del moble" hidden>
-    <div class="fe-title">Mida del moble</div>
+  <div id="furnEdit" role="dialog" aria-label="Mida de l’element" hidden>
+    <div class="fe-title" id="feTitle">Mida del moble</div>
     <div class="fe-row">
-      <input type="number" id="feW" min="5" step="1" aria-label="Amplada en cm (d’esquerra a dreta)" title="Amplada (d’esquerra a dreta)">
-      <span>×</span>
-      <input type="number" id="feL" min="5" step="1" aria-label="Llargada en cm (de dalt a baix)" title="Llargada (de dalt a baix)">
-      <span>cm</span>
-      <button id="feDone">Fet</button>
+      <input type="number" id="feW" min="5" step="1" aria-label="Primer valor">
+      <span id="feX">×</span>
+      <input type="number" id="feL" min="5" step="1" aria-label="Segon valor">
+      <span id="feU">cm</span>
+      <button id="feDone" title="Desa la mida" aria-label="Desa la mida">💾</button>
     </div>
+    <div class="fe-row" id="feSeats" hidden>
+      <span>Seients:</span>
+      <input type="number" id="feS1" min="0" step="1" aria-label="Seients per costat llarg" title="Seients per costat llarg">
+      <span>×</span>
+      <input type="number" id="feS2" min="0" step="1" aria-label="Seients per costat curt" title="Seients per costat curt">
+    </div>
+    <p class="fe-note" id="feNote" hidden></p>
   </div>
   <div id="toast" role="status"></div>
-  <script src="app.js?v=91"></script>
+  <script src="app.js?v=93"></script>
 </body>
 </html>

@@ -1228,7 +1228,8 @@
 
     // selection panel
     const list = selected();
-    for (const id of ['#btnRotate', '#btnDup']) $(id).disabled = !list.length;
+    $('#btnRotate').disabled = !list.length;
+    $('#btnResize').disabled = !(list.length === 1 || list.some((x) => x.id === lastPressed));
     $('#btnDel').disabled = !list.length && !chairSel;
     $('#btnGroup').disabled = list.length < 2 || (list[0].g && list.every((t) => t.g === list[0].g));
     $('#btnUngroup').disabled = !list.some((t) => t.g);
@@ -1310,6 +1311,7 @@
 
     const t = find(Number(g.dataset.id));
     if (!t) return;
+    lastPressed = t.id;
     const now = performance.now();
     const seatEl = e.target.closest('[data-seat]');
     if (seatEl && !additive) {
@@ -1469,26 +1471,44 @@
   window.addEventListener('pointerup', endDrag);
   window.addEventListener('pointercancel', endDrag);
 
-  /* ---------- furniture size editor (double-click a piece) ---------- */
+  /* ---------- size box (Mida button, or double-click a piece of furniture) ---------- */
+  // Furniture: width × length. Rectangular table: width × length and seats
+  // (long × short side). Round table: people × cm per person. An IKEA table
+  // has the shared IKEA size: changing it here turns that one table into a
+  // rectangular table, leaving the others as they are.
 
-  let furnEdit = null; // { id, before }
-  const feBox = $('#furnEdit'), feW = $('#feW'), feL = $('#feL');
+  let furnEdit = null; // { id, before, mode: 'f' | 'ct' | 'ikea' | 'c' }
+  let lastPressed = null; // the element last pressed: the one Mida resizes when a group is selected
+  const feBox = $('#furnEdit'), feW = $('#feW'), feL = $('#feL'), feS1 = $('#feS1'), feS2 = $('#feS2');
 
   function openFurnEdit(t) {
     closeFurnEdit();
-    sel = new Set([t.id]);
+    sel = new Set([...sel].includes(t.id) ? sel : [t.id]);
     chairSel = null;
-    furnEdit = { id: t.id, before: snapshot() };
-    // sizes as seen on the plan: width left to right, length top to bottom
-    feW.value = t.rot ? t.h : t.w;
-    feL.value = t.rot ? t.w : t.h;
+    const mode = isFurn(t) ? 'f' : isRound(t) ? 'c' : isCustom(t) ? 'ct' : 'ikea';
+    furnEdit = { id: t.id, before: snapshot(), mode };
+    const d = dims(t); // sizes as seen on the plan: width left to right, length top to bottom
+    const set = (title, a, x, b, u, seats, note) => {
+      $('#feTitle').textContent = title;
+      feW.value = a; $('#feX').textContent = x; feL.value = b; $('#feU').textContent = u;
+      $('#feSeats').hidden = !seats;
+      $('#feNote').hidden = !note; $('#feNote').textContent = note || '';
+    };
+    if (mode === 'f') set('Mida del moble', d.w, '×', d.h, 'cm');
+    else if (mode === 'c') set('Taula rodona', t.n, 'persones ·', t.cp, 'cm/persona');
+    else set(mode === 'ikea' ? 'Taula plegable ikea' : 'Taula rectangular', d.w, '×', d.h, 'cm', true,
+      mode === 'ikea' ? 'Si la canvies, passa a ser una taula rectangular.' : '');
+    if (mode === 'ct') { feS1.value = t.sl; feS2.value = t.ss; }
+    if (mode === 'ikea') { feS1.value = S.seatsLong; feS2.value = S.seatsShort; }
+    feW.min = mode === 'c' ? 1 : 5; feL.min = mode === 'c' ? 20 : 5;
+    feW.step = 1; feL.step = mode === 'c' ? 5 : 1;
     render();
     feBox.hidden = false;
     placeFurnEdit();
     feW.focus(); feW.select();
   }
 
-  // Put the size box next to its piece, inside the part of the screen that is
+  // Put the size box next to its element, inside the part of the screen that is
   // visible: on phones the keyboard covers the bottom, so the box moves up.
   function placeFurnEdit() {
     if (!furnEdit) return;
@@ -1507,10 +1527,20 @@
   function applyFurnEdit() {
     const t = furnEdit && find(furnEdit.id);
     if (!t) return;
-    const w = Number(feW.value), l = Number(feL.value);
-    if (!(w >= 5 && l >= 5)) return;
-    const c = frame(t).c; // keep the piece centred where it is
-    if (t.rot) { t.h = w; t.w = l; } else { t.w = w; t.h = l; }
+    const a = Number(feW.value), b = Number(feL.value), mode = furnEdit.mode;
+    const c = frame(t).c; // keep the element centred where it is
+    if (mode === 'c') {
+      if (!(a >= 1 && b >= 20)) return;
+      t.n = Math.min(40, Math.floor(a)); t.cp = Math.min(200, b);
+    } else if (mode === 'f') {
+      if (!(a >= 5 && b >= 5)) return;
+      if (t.rot) { t.h = a; t.w = b; } else { t.w = a; t.h = b; }
+    } else {
+      const s1 = Number(feS1.value), s2 = Number(feS2.value);
+      if (!(a >= 20 && b >= 20) || !(s1 >= 0 && s2 >= 0)) return;
+      // the plan's width runs along the table's length unless it is turned
+      Object.assign(t, t.rot ? { tl: b, tw: a } : { tl: a, tw: b }, { sl: Math.min(20, Math.floor(s1)), ss: Math.min(20, Math.floor(s2)) });
+    }
     const d = dims(t);
     t.x = round1(c.x - d.w / 2); t.y = round1(c.y - d.h / 2);
     render();
@@ -1525,8 +1555,16 @@
     render();
   }
 
+  function resizeSel() {
+    const list = selected();
+    const t = list.length === 1 ? list[0] : list.find((x) => x.id === lastPressed);
+    if (t) openFurnEdit(t);
+  }
+
   feW.addEventListener('input', applyFurnEdit);
   feL.addEventListener('input', applyFurnEdit);
+  feS1.addEventListener('input', applyFurnEdit);
+  feS2.addEventListener('input', applyFurnEdit);
   $('#feDone').onclick = closeFurnEdit;
   feBox.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); closeFurnEdit(); }
@@ -1588,7 +1626,7 @@
   });
 
   $('#btnRotate').onclick = rotateSel;
-  $('#btnDup').onclick = duplicateSel;
+  $('#btnResize').onclick = resizeSel;
   $('#btnDel').onclick = removeSel;
   $('#btnGroup').onclick = groupSel;
   $('#btnUngroup').onclick = ungroupSel;
