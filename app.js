@@ -26,7 +26,6 @@
     showMargin: false, // draw the red walkway band (always starts off)
     showDoorL: true,   // draw the left door's yellow swing zone (and keep it clear)
     showDoorR: false,  // the right door: usually left wide open, so off
-    showDims: true,    // measurement chains along the walls
     roomW: 410,        // inside width (left wall to right wall), measured
     roomL: 695,        // inside length (top wall to window wall), measured
     nicheW: 70,        // depth of the fireplace + built-in shelves on the right wall
@@ -642,6 +641,7 @@
     delete out.roomW; delete out.roomL; delete out.nicheW; delete out.nicheFrom;
     // the IKEA folding table is always the same: 180 × 74 cm, 3 seats per long side, 1 per short
     delete out.seatsLong; delete out.seatsShort; // the IKEA table always seats 3 per long side, 1 per short (its size can be set)
+    delete out.showDims; // wall measurements: always shown now
     delete out.showDoors; // replaced by one switch per door
     delete out.showMargin; // the walkway band always starts hidden: switch it on by hand when wanted
     delete out.chairDepth; // no longer used: chairs are judged by their drawn square
@@ -836,7 +836,7 @@
     if (!el) return;
     el.innerHTML = ghToken()
       ? '✔ <b>Desa</b> guarda al repositori de GitHub · <a href="#" id="ghOff">desconnecta</a>'
-      : '<b>Desa</b> guarda només en aquest navegador · <a href="#" id="ghOn">connecta amb GitHub</a>';
+      : '<b>Desa</b> guarda només al navegador · <a href="#" id="ghOn">connecta amb GitHub</a>';
   }
 
   async function connectGitHub() {
@@ -1135,7 +1135,7 @@
     for (let y = 100; y <= L; y += 100) rul += `<line x1="${-WALL - 8}" y1="${y}" x2="${-WALL - 2}" y2="${y}" stroke="#8b8177"/><text x="${-WALL - 13}" y="${y}" font-size="12" fill="#8b8177" text-anchor="end" dominant-baseline="central">${y / 100}</text>`;
     rul += `<text x="${W + WALL}" y="${L + WALL + 16}" font-size="12" fill="#8b8177" text-anchor="end">${W} × ${L} cm</text>`;
     parts.push(rul);
-    if (S.showDims) parts.push(dimChains());
+    parts.push(dimChains()); // the measurements along the walls are always shown
 
     // tables (selected one last so it draws on top)
     const ordered = [...A.info].sort((a, b) => sel.has(a.t.id) - sel.has(b.t.id));
