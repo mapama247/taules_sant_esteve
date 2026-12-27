@@ -1445,6 +1445,19 @@
   // no "copy / save image" menu on the plan while holding a finger on it
   svg.addEventListener('contextmenu', (e) => e.preventDefault());
 
+  // what a palette card adds, with the sizes typed into it
+  function paletteSpec(el) {
+    const kind = el.dataset.kind, preset = PRESETS[el.dataset.preset];
+    return preset ? { ...preset }
+      : kind === 'f'
+      ? { kind: 'f', w: Math.max(5, S.furnW || 60), h: Math.max(5, S.furnL || 60), rot: 0 }
+      : kind === 'rt' // round table
+        ? { kind: 'c', n: Math.max(1, Math.min(40, Math.floor(S.rtN || 12))), cp: Math.max(20, Math.min(200, S.rtCP || 60)), rot: 0 }
+      : kind === 'ct' // custom table, placed lengthwise (long side top to bottom)
+        ? { rot: 1, tl: Math.max(20, S.ctL || 120), tw: Math.max(20, S.ctW || 80), sl: Math.max(0, Math.floor(S.ctSL || 0)), ss: Math.max(0, Math.floor(S.ctSS || 0)) }
+        : { rot: 1 }; // the default table, lengthwise
+  }
+
   document.querySelectorAll('.pal-item').forEach((el) => {
     el.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || e.target.closest('input, label')) return; // typing a size, not dragging
@@ -1453,16 +1466,17 @@
       const touch = e.pointerType === 'touch';
       if (!touch) e.preventDefault();
       leaveFields();
-      const kind = el.dataset.kind, preset = PRESETS[el.dataset.preset];
-      const spec = preset ? { ...preset }
-        : kind === 'f'
-        ? { kind: 'f', w: Math.max(5, S.furnW || 60), h: Math.max(5, S.furnL || 60), rot: 0 }
-        : kind === 'rt' // round table
-          ? { kind: 'c', n: Math.max(1, Math.min(40, Math.floor(S.rtN || 12))), cp: Math.max(20, Math.min(200, S.rtCP || 60)), rot: 0 }
-        : kind === 'ct' // custom table, placed lengthwise (long side top to bottom)
-          ? { rot: 1, tl: Math.max(20, S.ctL || 120), tw: Math.max(20, S.ctW || 80), sl: Math.max(0, Math.floor(S.ctSL || 0)), ss: Math.max(0, Math.floor(S.ctSS || 0)) }
-          : { rot: 1 }; // the default table, lengthwise
-      palPending = { spec, sx: e.clientX, sy: e.clientY, touch };
+      palPending = { spec: paletteSpec(el), sx: e.clientX, sy: e.clientY, touch };
+    });
+    // Enter in one of the card's size boxes adds the element, like a click on the card
+    // (and leaves the box, so Delete or the arrows then act on the new element)
+    el.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || !e.target.matches('input')) return;
+      e.preventDefault();
+      e.target.blur();
+      const before = snapshot();
+      addTable(paletteSpec(el));
+      commit(before); render();
     });
   });
 
