@@ -1405,21 +1405,25 @@
   });
 
   // Touch screens: holding a finger still on an element for a moment opens
-  // its size box (what Ajustar does). Moving, lifting or a second finger cancels it.
+  // its size box (what Ajustar does). Moving, lifting early or a second finger
+  // cancels it. After the hold a short buzz says it's armed, and the box opens
+  // when the finger lifts: phones only open the keyboard from a lifted finger,
+  // so this way the box and the keyboard appear together.
   const LONG_PRESS_MS = 500;
-  let longPress = null;
+  let longPress = null;     // the timer while the finger is held
+  let longPressFor = null;  // the element whose size box opens when the finger lifts
   function startLongPress(t) {
     cancelLongPress();
     longPress = setTimeout(() => {
       longPress = null;
       if (!drag || drag.moved || pinch) return;
-      drag = null; dragCTM = null;
+      drag = null; dragCTM = null; // the element stays put from here on
       lastTap = { id: null, time: 0 };
+      longPressFor = t;
       if (navigator.vibrate) navigator.vibrate(15);
-      openFurnEdit(t);
     }, LONG_PRESS_MS);
   }
-  function cancelLongPress() { if (longPress) { clearTimeout(longPress); longPress = null; } }
+  function cancelLongPress() { if (longPress) { clearTimeout(longPress); longPress = null; } longPressFor = null; }
   // no "copy / save image" menu on the plan while holding a finger on it
   svg.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -1492,7 +1496,9 @@
   });
 
   function endDrag(e) {
+    const held = longPressFor;
     cancelLongPress();
+    if (held) { if (e && e.type === 'pointerup' && find(held.id)) openFurnEdit(held); return; }
     if (e && e.type === 'pointercancel' && palPending) { palPending = null; return; } // the browser took over (scrolling)
     if (spin) {
       const before = spin.before;
@@ -1582,8 +1588,16 @@
 
   // Put the size box next to its element, inside the part of the screen that is
   // visible: on phones the keyboard covers the bottom, so the box moves up.
+  // Phones: always the same place, centred near the top of the screen, which
+  // the keyboard never covers, so it doesn't jump when the keyboard opens.
+  const phone = window.matchMedia('(max-width: 760px)');
   function placeFurnEdit() {
     if (!furnEdit) return;
+    if (phone.matches) {
+      feBox.style.left = `${Math.max(8, (window.innerWidth - feBox.offsetWidth) / 2)}px`;
+      feBox.style.top = '8px';
+      return;
+    }
     const el = svg.querySelector(`[data-id="${furnEdit.id}"]`);
     const r = el ? el.getBoundingClientRect() : svg.getBoundingClientRect();
     const vv = window.visualViewport;
