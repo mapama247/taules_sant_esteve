@@ -48,7 +48,7 @@
   // usually there. It can be moved or deleted like any other element.
   const DEFAULT_LAYOUT = [
     { kind: 'f', nm: 'TV', w: 120, h: 60, rot: 1, x: 345, y: 245 }, // TV cabinet: against the right wall, above the fireplace
-    { kind: 'f', nm: 'Bufet', w: 160, h: 45, rot: 0, x: 125, y: 6 }, // along the top wall
+    { kind: 'f', nm: 'Bufet', w: 160, h: 45, rot: 0, x: 140, y: 6 }, // along the top wall, its right end at 3 m
   ];
 
   // The tables and furniture of the house, ready to add without measuring.
