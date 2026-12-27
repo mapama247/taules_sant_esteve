@@ -55,6 +55,7 @@
   // nm is the name shown on the plan. Tables go in lengthwise, like the IKEA one.
   const PRESETS = {
     menjador: { nm: 'Menjador', rot: 1, tl: 160, tw: 78.5, sl: 3, ss: 1 },
+    cuina: { nm: 'Cuina', rot: 1, tl: 120, tw: 80, sl: 2, ss: 1 },
     terrassa: { nm: 'Terrassa', rot: 1, tl: 230, tw: 100, sl: 4, ss: 1 },
     sofa: { kind: 'f', nm: 'Sofà', w: 215, h: 95, rot: 0 },
     centre: { kind: 'f', nm: 'Taula centre', w: 93, h: 93, rot: 0 },
@@ -1257,9 +1258,9 @@
     // counter
     $('#seatCount').textContent = A.total;
     const defInfo = $('#defTableInfo');
-    if (defInfo) defInfo.textContent = `${S.tableL} × ${S.tableW} cm`;
+    if (defInfo) defInfo.textContent = `${S.tableL}\u00a0×\u00a0${S.tableW}\u00a0cm`;
     const defSeats = $('#defTableSeats');
-    if (defSeats) defSeats.textContent = `${2 * (S.seatsLong + S.seatsShort)} places`;
+    if (defSeats) defSeats.textContent = `${2 * (S.seatsLong + S.seatsShort)}\u00a0places`;
     $('#seatLbl').textContent = A.total === 1 ? 'persona' : 'persones';
     if (lastTotal !== null && lastTotal !== A.total) {
       const c = $('#counter');
