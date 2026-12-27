@@ -1780,26 +1780,8 @@
     toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
   }
 
-  // Panel sections stay folded or unfolded as they were left on the last
-  // visit (stored: { section: open }; the HTML gives each one's default).
-  const LS_SECS = 'taules.sections.v2';
-  (() => {
-    let state = {};
-    try {
-      state = JSON.parse(localStorage.getItem(LS_SECS) || 'null');
-      if (!state) { // older list of the folded ones
-        state = {};
-        for (const k of JSON.parse(localStorage.getItem('taules.sections.v1') || '[]')) state[k] = false;
-      }
-    } catch (e) { state = {}; }
-    document.querySelectorAll('details.sec').forEach((d) => {
-      if (typeof state[d.dataset.sec] === 'boolean') d.open = state[d.dataset.sec];
-      d.addEventListener('toggle', () => {
-        state[d.dataset.sec] = d.open;
-        try { localStorage.setItem(LS_SECS, JSON.stringify(state)); } catch (e) { /* ignore */ }
-      });
-    });
-  })();
+  // Every panel section starts folded on each visit (they used to remember their state).
+  try { localStorage.removeItem('taules.sections.v1'); localStorage.removeItem('taules.sections.v2'); } catch (e) { /* ignore */ }
 
   /* ---------- boot ---------- */
 
