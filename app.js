@@ -49,6 +49,7 @@
   const DEFAULT_LAYOUT = [
     { kind: 'f', nm: 'TV', w: 120, h: 60, rot: 1, x: 345, y: 245 }, // TV cabinet: against the right wall, above the fireplace
     { kind: 'f', nm: 'Bufet', w: 160, h: 45, rot: 0, x: 140, y: 6 }, // along the top wall, its right end at 3 m
+    { kind: 'f', nm: 'Tocadiscos', w: 75, h: 37.5, rot: 0, x: 328, y: 8 }, // in the top right corner, as in layouts/4pers-default.json
   ];
 
   // The tables and furniture of the house, ready to add without measuring.
