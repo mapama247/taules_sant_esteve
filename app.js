@@ -1195,7 +1195,7 @@
             shape = `x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}"`;
           }
           chairs += `<rect class="chair${cc}${picked}" data-seat="${s.key}" ${shape} rx="4">` +
-            `<title>${s.state === 'removed' ? 'Cadira treta: fes-hi doble clic per tornar-la a posar' : 'Fes doble clic per escollir aquesta cadira i després Esborra per treure-la'}</title></rect>`;
+            `<title>${s.state === 'removed' ? 'Cadira treta: fes-hi doble clic per tornar-la a posar' : 'Fes doble clic per escollir aquesta cadira i després Esborrar per treure-la'}</title></rect>`;
         }
       }
       const WARN_TEXT = { overlap: 'se solapa amb un altre element', outside: 'és fora de la sala', margin: 'és dins el marge de pas', door: 'tapa una porta' };
@@ -1515,14 +1515,14 @@
   window.addEventListener('pointerup', endDrag);
   window.addEventListener('pointercancel', endDrag);
 
-  /* ---------- size box (Mida button, or double-click a piece of furniture) ---------- */
+  /* ---------- size box (Ajustar button, or double-click a piece of furniture) ---------- */
   // Furniture: width × length. Rectangular table: width × length and seats
   // (long × short side). Round table: people × cm per person. An IKEA table
   // has the shared IKEA size: changing it here turns that one table into a
   // rectangular table, leaving the others as they are.
 
   let furnEdit = null; // { id, before, mode: 'f' | 'ct' | 'ikea' | 'c' }
-  let lastPressed = null; // the element last pressed: the one Mida resizes when a group is selected
+  let lastPressed = null; // the element last pressed: the one Ajustar resizes when a group is selected
   const feBox = $('#furnEdit'), feW = $('#feW'), feL = $('#feL'), feS1 = $('#feS1'), feS2 = $('#feS2');
 
   const sizeOf = (t) => (isFurn(t) ? [t.w, t.h] : isCustom(t) ? [t.tl, t.tw] : null);

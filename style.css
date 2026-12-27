@@ -212,6 +212,7 @@ label.check { display: flex; align-items: center; gap: .45rem; font-size: .88rem
   font-size: .74rem;
 }
 #toolbar .ic { font-size: 1.2rem; line-height: 1; }
+#toolbar .ic.big { font-size: 1.6rem; } /* the resize arrow is a thin glyph: drawn larger to match the others */
 #toolbar button { white-space: nowrap; } /* every label on one line */
 #toolbar hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: .2rem 0; }
 
@@ -259,6 +260,7 @@ label.check { display: flex; align-items: center; gap: .45rem; font-size: .88rem
   /* the buttons share the map's height, shrinking on short screens */
   #toolbar button { flex: 1 1 auto; min-height: 0; justify-content: center; padding: .15rem .1rem; font-size: .6rem; line-height: 1.1; gap: .05rem; }
   #toolbar .ic { font-size: 1rem; }
+  #toolbar .ic.big { font-size: 1.35rem; }
   #panel { grid-column: 1 / -1; grid-row: 2; width: auto; min-height: 0; border-right: 0; border-top: 1px solid var(--line);
     overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
   /* a finger on a palette card scrolls the panel; a tap still adds the element */
