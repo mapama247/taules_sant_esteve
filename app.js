@@ -1542,7 +1542,7 @@
       $('#feNote').hidden = !note; $('#feNote').textContent = note || '';
     };
     if (mode === 'f') set(t.nm || 'Mida del moble', d.w, '×', d.h, 'cm', false, named);
-    else if (mode === 'c') set('Taula rodona', t.n, 'persones ·', t.cp, 'cm/persona');
+    else if (mode === 'c') set('Taula rodona', t.n, 'persones ·', t.cp, 'cm/pers');
     else set(mode === 'ikea' ? 'Taula plegable ikea' : t.nm ? `Taula ${t.nm.toLowerCase()}` : 'Taula rectangular', d.w, '×', d.h, 'cm', true,
       mode === 'ikea' ? 'Si la canvies, passa a ser una taula rectangular.' : named);
     if (mode === 'ct') { feS1.value = t.sl; feS2.value = t.ss; }

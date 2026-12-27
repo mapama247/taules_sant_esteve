@@ -26,12 +26,12 @@ header {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: .6rem 1rem;
+  padding: .4rem 1rem;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
 }
 
-.brand { min-height: 3.1rem; display: flex; flex-direction: column; justify-content: center; } /* as tall as the counter, which is positioned on its own */
+.brand { min-height: 2.6rem; display: flex; flex-direction: column; justify-content: center; } /* as tall as the counter, which is positioned on its own */
 .brand h1 { margin: 0; font-size: 1.15rem; }
 .brand .sub { color: var(--muted); font-size: .85rem; }
 
@@ -39,13 +39,13 @@ header {
   display: flex;
   align-items: center;
   gap: .6rem;
-  padding: .35rem .9rem;
+  padding: .25rem .8rem;
   border-radius: 12px;
   background: #eaf4ee;
   border: 1px solid #c6e2d1;
 }
 #counter .num {
-  font-size: 2.2rem;
+  font-size: 1.9rem;
   font-weight: 700;
   line-height: 1;
   color: var(--ok);
@@ -274,10 +274,14 @@ label.check { display: flex; align-items: center; gap: .45rem; font-size: .88rem
   /* 16px inputs: phones don't zoom the page in when the size box gets focus */
   #furnEdit input { font-size: 16px; }
   .brand .sub { display: none; }
-  #counter .num { font-size: 1.6rem; }
+  /* a slim header: more of the screen for the map and the panel */
+  header { padding: .25rem .75rem; }
+  .brand { min-height: 0; }
+  #counter .num { font-size: 1.25rem; }
+  #counter .lbl { font-size: .8rem; }
   #counter { position: static; transform: none; } /* phones: keep it beside the title */
   header { gap: .75rem; }
-  #counter { padding: .25rem .6rem; gap: .4rem; }
+  #counter { padding: .1rem .5rem; gap: .3rem; border-radius: 8px; }
   /* one line on any phone: the title shrinks with the screen, up to 15px */
   .brand h1 { white-space: nowrap; font-size: min(15px, calc((100vw - 154px) / 14)); }
 }
