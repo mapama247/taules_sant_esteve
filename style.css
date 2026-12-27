@@ -99,6 +99,8 @@ details[open] summary { margin-bottom: .6rem; }
 .pal-round { width: 26px; height: 26px; flex-shrink: 0; border-radius: 50%; background: #a8743f; border: 2px solid #5e3d20; }
 /* seat and people counts: two digits */
 .fdims input[data-key=rtN], .fdims input[data-key=ctSL], .fdims input[data-key=ctSS] { width: 2.4em; }
+/* furniture sizes: just wide enough for three digits, so both sizes and "cm" fit on one line */
+.fdims input[data-key=furnW], .fdims input[data-key=furnL] { width: calc(3ch + .6em); padding-left: .1rem; padding-right: .1rem; }
 .pal-furn { width: 26px; height: 26px; background: #5f5f5f; border: 2px solid #2f2f2f; border-radius: 3px; flex-shrink: 0; }
 .furn-txt { display: flex; flex-direction: column; gap: .3rem; }
 .fdims { display: flex; align-items: center; gap: .25rem; color: var(--muted); font-size: .78rem; white-space: nowrap; }
@@ -269,6 +271,8 @@ label.check { display: flex; align-items: center; gap: .45rem; font-size: .88rem
   .furn-txt { min-width: 0; gap: .25rem; }
   /* a preset's size and places wrap inside its half of the row instead of pushing it wider */
   .furn-txt > .fdims { white-space: normal; flex-wrap: wrap; }
+  /* except the furniture's own size boxes: both and "cm" stay on one line, a little closer together */
+  .pal-item[data-kind=f] .fdims { white-space: nowrap; flex-wrap: nowrap; gap: .15rem; }
   /* narrower number boxes (no spin arrows on phones), so the custom table fits on one line */
   .fdims-row { column-gap: .6rem; }
   /* 16px inputs: phones don't zoom the page in when the size box gets focus */
