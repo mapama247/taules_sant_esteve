@@ -17,7 +17,7 @@
     showChairs: true,
     furnW: 60,         // default size of a new custom furniture piece
     furnL: 60,
-    rtN: 6,            // a new round table: people around it
+    rtN: 12,           // a new round table: people around it
     rtCP: 60,          // and cm of edge per person (the diameter follows)
     ctL: 160,          // default size and seats of a new custom table
     ctW: 80,
@@ -647,7 +647,7 @@
   }
 
   function save() {
-    try { localStorage.setItem(LS_STATE, JSON.stringify({ v: 4, S, tables })); } catch (e) { /* ignore */ }
+    try { localStorage.setItem(LS_STATE, JSON.stringify({ v: 5, S, tables })); } catch (e) { /* ignore */ }
   }
 
   // Settings saved before the fireplace was measured (it was estimated at
@@ -747,6 +747,7 @@
         const saved = fixSettings(data.S);
         delete saved.doorHinge; // doors used to be flippable; they're fixed now
         delete saved.snap; delete saved.snapDist; // snapping was removed
+        if (!(data.v >= 5) && saved.rtN === 6) delete saved.rtN; // the round table's old default (now 12)
         S = { ...DEFAULTS, ...saved };
         tables = sanitizeTables(data.tables, !(data.v >= 4));
       } else {
@@ -1412,7 +1413,7 @@
         : kind === 'f'
         ? { kind: 'f', w: Math.max(5, S.furnW || 60), h: Math.max(5, S.furnL || 60), rot: 0 }
         : kind === 'rt' // round table
-          ? { kind: 'c', n: Math.max(1, Math.min(40, Math.floor(S.rtN || 6))), cp: Math.max(20, Math.min(200, S.rtCP || 60)), rot: 0 }
+          ? { kind: 'c', n: Math.max(1, Math.min(40, Math.floor(S.rtN || 12))), cp: Math.max(20, Math.min(200, S.rtCP || 60)), rot: 0 }
         : kind === 'ct' // custom table, placed lengthwise (long side top to bottom)
           ? { rot: 1, tl: Math.max(20, S.ctL || 120), tw: Math.max(20, S.ctW || 80), sl: Math.max(0, Math.floor(S.ctSL || 0)), ss: Math.max(0, Math.floor(S.ctSS || 0)) }
           : { rot: 1 }; // the default table, lengthwise
