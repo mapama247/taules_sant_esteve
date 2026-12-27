@@ -1,0 +1,82 @@
+{
+  "app": "taules-sant-esteve",
+  "v": 4,
+  "name": "24pers_3taules_2026",
+  "saved": "2026-12-27",
+  "seats": 24,
+  "S": {
+    "tableL": 180,
+    "tableW": 74,
+    "margin": 45,
+    "chairSize": 34,
+    "showChairs": true,
+    "furnW": 55,
+    "furnL": 55,
+    "ctL": 160,
+    "ctW": 78.5,
+    "ctSL": 2,
+    "ctSS": 0,
+    "showDoorL": true,
+    "showDoorR": false
+  },
+  "tables": [
+    {
+      "id": 2,
+      "x": 140,
+      "y": 4,
+      "rot": 0,
+      "nm": "Bufet",
+      "kind": "f",
+      "w": 160,
+      "h": 45
+    },
+    {
+      "id": 6,
+      "x": 328,
+      "y": 8,
+      "rot": 0,
+      "kind": "f",
+      "w": 75,
+      "h": 37.5,
+      "nm": "Tocadiscos"
+    },
+    {
+      "id": 12,
+      "x": 309,
+      "y": 265,
+      "rot": 0,
+      "kind": "f",
+      "w": 93,
+      "h": 93,
+      "nm": "Taula centre"
+    },
+    {
+      "id": 13,
+      "x": 201.7,
+      "y": 83.2,
+      "rot": 1,
+      "a": 39,
+      "g": 1
+    },
+    {
+      "id": 14,
+      "x": 88.4,
+      "y": 223.1,
+      "rot": 1,
+      "a": 39,
+      "g": 1
+    },
+    {
+      "id": 15,
+      "x": 127.1,
+      "y": 430.9,
+      "rot": 1,
+      "nm": "Terrassa",
+      "tl": 230,
+      "tw": 100,
+      "sl": 4,
+      "ss": 1,
+      "a": 42
+    }
+  ]
+}
