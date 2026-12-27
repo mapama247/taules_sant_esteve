@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Planificador Taules St. Esteve</title>
-  <link rel="stylesheet" href="style.css?v=103">
+  <link rel="stylesheet" href="style.css?v=104">
 </head>
 <body>
   <header>
@@ -121,8 +121,8 @@
       </details>
 
 
-      <section>
-        <h2>Distribució</h2>
+      <details class="sec" open data-sec="distribucio">
+        <summary><h2>Distribució</h2></summary>
         <div class="row">
           <input id="layoutName" type="text" placeholder="Nom de la distribució">
           <button id="btnSave">Desa</button>
@@ -137,7 +137,7 @@
           <button id="btnPrint" title="Guarda el plànol com a PDF (tria «Desa com a PDF» a la finestra que s’obre)">📄 Guardar</button>
         </div>
         <p class="gh-status" id="ghStatus"></p>
-      </section>
+      </details>
 
       <details class="sec" open data-sec="vista">
         <summary><h2>Visualització</h2></summary>
@@ -147,8 +147,8 @@
         <label class="check"><input type="checkbox" data-key="showDoorR" title="Marca-ho si la porta del passadís s’ha de poder obrir i tancar: les cadires dins l’obertura es tornen vermelles"> Porta dreta (groc)</label>
       </details>
 
-      <details>
-        <summary>Mides dels elements (cm)</summary>
+      <details class="sec" data-sec="mides">
+        <summary><h2>Ajustar mides</h2></summary>
         <div class="grid">
           <label>Llargada taula ikea<input type="number" min="30" step="1" data-key="tableL"></label>
           <label>Amplada taula ikea<input type="number" min="30" step="1" data-key="tableW"></label>
@@ -196,6 +196,6 @@
     <p class="fe-note" id="feNote" hidden></p>
   </div>
   <div id="toast" role="status"></div>
-  <script src="app.js?v=102"></script>
+  <script src="app.js?v=103"></script>
 </body>
 </html>

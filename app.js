@@ -1780,16 +1780,23 @@
     toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
   }
 
-  // Folded panel sections stay folded on the next visit.
-  const LS_SECS = 'taules.sections.v1';
+  // Panel sections stay folded or unfolded as they were left on the last
+  // visit (stored: { section: open }; the HTML gives each one's default).
+  const LS_SECS = 'taules.sections.v2';
   (() => {
-    let shut = [];
-    try { shut = JSON.parse(localStorage.getItem(LS_SECS) || '[]'); } catch (e) { /* ignore */ }
+    let state = {};
+    try {
+      state = JSON.parse(localStorage.getItem(LS_SECS) || 'null');
+      if (!state) { // older list of the folded ones
+        state = {};
+        for (const k of JSON.parse(localStorage.getItem('taules.sections.v1') || '[]')) state[k] = false;
+      }
+    } catch (e) { state = {}; }
     document.querySelectorAll('details.sec').forEach((d) => {
-      if (shut.includes(d.dataset.sec)) d.open = false;
+      if (typeof state[d.dataset.sec] === 'boolean') d.open = state[d.dataset.sec];
       d.addEventListener('toggle', () => {
-        const now = [...document.querySelectorAll('details.sec')].filter((x) => !x.open).map((x) => x.dataset.sec);
-        try { localStorage.setItem(LS_SECS, JSON.stringify(now)); } catch (e) { /* ignore */ }
+        state[d.dataset.sec] = d.open;
+        try { localStorage.setItem(LS_SECS, JSON.stringify(state)); } catch (e) { /* ignore */ }
       });
     });
   })();
