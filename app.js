@@ -1023,6 +1023,7 @@
   const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) || 1;
 
   function startPinch() {
+    cancelLongPress();
     // a second finger: whatever the first one started is undone
     if (drag) { restore(drag.before); drag = null; }
     if (spin) { restore(spin.before); spin = null; }
@@ -1381,7 +1382,9 @@
     }
     if (!additive && !seatEl && lastTap.id === t.id && now - lastTap.time < 350) {
       lastTap = { id: null, time: 0 };
-      if (isFurn(t)) { openFurnEdit(t); return; } // double-click furniture: change its size
+      // double-click furniture with a mouse: change its size. On a touch screen a
+      // double tap always turns the element 90° (a long press changes the size).
+      if (isFurn(t) && e.pointerType !== 'touch') { openFurnEdit(t); return; }
       if (!sel.has(t.id)) sel = new Set(groupIds(t));
       rotateSel();
       return;
@@ -1397,8 +1400,28 @@
     }
     // clicking (without moving) one table/group of a bigger selection selects just that one
     startDrag(e, selected(), { collapseTo: !additive && sel.size > mine.length ? mine : null });
+    if (e.pointerType === 'touch' && !seatEl) startLongPress(t);
     render();
   });
+
+  // Touch screens: holding a finger still on an element for a moment opens
+  // its size box (what Ajustar does). Moving, lifting or a second finger cancels it.
+  const LONG_PRESS_MS = 500;
+  let longPress = null;
+  function startLongPress(t) {
+    cancelLongPress();
+    longPress = setTimeout(() => {
+      longPress = null;
+      if (!drag || drag.moved || pinch) return;
+      drag = null; dragCTM = null;
+      lastTap = { id: null, time: 0 };
+      if (navigator.vibrate) navigator.vibrate(15);
+      openFurnEdit(t);
+    }, LONG_PRESS_MS);
+  }
+  function cancelLongPress() { if (longPress) { clearTimeout(longPress); longPress = null; } }
+  // no "copy / save image" menu on the plan while holding a finger on it
+  svg.addEventListener('contextmenu', (e) => e.preventDefault());
 
   document.querySelectorAll('.pal-item').forEach((el) => {
     el.addEventListener('pointerdown', (e) => {
@@ -1460,6 +1483,7 @@
     if (!drag) return;
     if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 3) return;
     drag.moved = true;
+    cancelLongPress();
     lastTap = { id: null, time: 0 };
     const p = toCm(e);
     const s = dragPosition(p.x - drag.dx, p.y - drag.dy);
@@ -1468,6 +1492,7 @@
   });
 
   function endDrag(e) {
+    cancelLongPress();
     if (e && e.type === 'pointercancel' && palPending) { palPending = null; return; } // the browser took over (scrolling)
     if (spin) {
       const before = spin.before;
@@ -1515,7 +1540,7 @@
   window.addEventListener('pointerup', endDrag);
   window.addEventListener('pointercancel', endDrag);
 
-  /* ---------- size box (Ajustar button, or double-click a piece of furniture) ---------- */
+  /* ---------- size box (Ajustar button, double-click a piece of furniture, or a long press on a touch screen) ---------- */
   // Furniture: width × length. Rectangular table: width × length and seats
   // (long × short side). Round table: people × cm per person. An IKEA table
   // has the shared IKEA size: changing it here turns that one table into a
