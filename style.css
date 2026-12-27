@@ -82,6 +82,13 @@ main { flex: 1; display: flex; min-height: 0; }
 }
 summary { cursor: pointer; font-weight: 600; font-size: .9rem; }
 details[open] summary { margin-bottom: .6rem; }
+/* panel sections that fold away: the heading is the toggle, with a small arrow */
+#panel details.sec > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; margin-bottom: 0; user-select: none; }
+#panel details.sec > summary::-webkit-details-marker { display: none; }
+#panel details.sec > summary h2 { margin: 0; }
+#panel details.sec > summary::after { content: '▾'; color: var(--muted); font-size: .85rem; transition: transform .15s; }
+#panel details.sec:not([open]) > summary::after { transform: rotate(-90deg); }
+#panel details.sec[open] > summary { margin-bottom: .5rem; }
 
 .hint { margin: .2rem 0 .5rem; color: var(--muted); font-size: .82rem; line-height: 1.35; }
 

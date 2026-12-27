@@ -1781,6 +1781,20 @@
     toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
   }
 
+  // Folded panel sections stay folded on the next visit.
+  const LS_SECS = 'taules.sections.v1';
+  (() => {
+    let shut = [];
+    try { shut = JSON.parse(localStorage.getItem(LS_SECS) || '[]'); } catch (e) { /* ignore */ }
+    document.querySelectorAll('details.sec').forEach((d) => {
+      if (shut.includes(d.dataset.sec)) d.open = false;
+      d.addEventListener('toggle', () => {
+        const now = [...document.querySelectorAll('details.sec')].filter((x) => !x.open).map((x) => x.dataset.sec);
+        try { localStorage.setItem(LS_SECS, JSON.stringify(now)); } catch (e) { /* ignore */ }
+      });
+    });
+  })();
+
   /* ---------- boot ---------- */
 
   loadInitial();

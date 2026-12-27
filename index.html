@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Planificador Taules St. Esteve</title>
-  <link rel="stylesheet" href="style.css?v=98">
+  <link rel="stylesheet" href="style.css?v=99">
 </head>
 <body>
   <header>
@@ -19,8 +19,8 @@
 
   <main>
     <aside id="panel">
-      <section>
-        <h2>Afegir taules</h2>
+      <details class="sec" open data-sec="taules">
+        <summary><h2>Afegir taules</h2></summary>
         <div class="palette">
           <div class="pal-item wide" data-kind="t" title="Arrossega-la a la sala, o fes-hi clic">
             <span class="pal-table v"></span>
@@ -81,10 +81,10 @@
             </span>
           </div>
         </div>
-      </section>
+      </details>
 
-      <section>
-        <h2>Afegir mobles</h2>
+      <details class="sec" open data-sec="mobles">
+        <summary><h2>Afegir mobles</h2></summary>
         <div class="palette">
           <div class="pal-item wide furn" data-preset="sofa" title="Arrossega’l a la sala, o fes-hi clic">
             <span class="pal-furn"></span>
@@ -118,7 +118,7 @@
             </span>
           </div>
         </div>
-      </section>
+      </details>
 
 
       <section>
@@ -139,13 +139,13 @@
         <p class="gh-status" id="ghStatus"></p>
       </section>
 
-      <section>
-        <h2>Visualització</h2>
+      <details class="sec" open data-sec="vista">
+        <summary><h2>Visualització</h2></summary>
         <label class="check"><input type="checkbox" data-key="showChairs"> Mostra les cadires (blau)</label>
         <label class="check"><input type="checkbox" data-key="showMargin" title="Desmarca-ho per ignorar el pas: les cadires i taules que hi siguin compten amb normalitat"> Marge de pas (vermell)</label>
         <label class="check"><input type="checkbox" data-key="showDoorL" title="Desmarca-ho si la porta del rebedor es queda tancada o ben oberta: les cadires i taules dins l’obertura compten amb normalitat"> Porta esquerra (groc)</label>
         <label class="check"><input type="checkbox" data-key="showDoorR" title="Marca-ho si la porta del passadís s’ha de poder obrir i tancar: les cadires dins l’obertura es tornen vermelles"> Porta dreta (groc)</label>
-      </section>
+      </details>
 
       <details>
         <summary>Mides dels elements (cm)</summary>
@@ -196,6 +196,6 @@
     <p class="fe-note" id="feNote" hidden></p>
   </div>
   <div id="toast" role="status"></div>
-  <script src="app.js?v=99"></script>
+  <script src="app.js?v=100"></script>
 </body>
 </html>
