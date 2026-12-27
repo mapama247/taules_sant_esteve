@@ -662,6 +662,7 @@
     delete out.showDoors; // replaced by one switch per door
     delete out.showMargin; // the walkway band always starts hidden: switch it on by hand when wanted
     delete out.chairDepth; // no longer used: chairs are judged by their drawn square
+    delete out.rtN; delete out.rtCP; // the round table card always opens at its defaults (12 people, 60 cm each)
     if (out.ctL === 120 && out.ctW === 80 && out.ctSL === 2 && out.ctSS === 1) Object.assign(out, { ctL: 160, ctSL: 3, ctSS: 2 }); // old custom-table defaults
     return out;
   }
@@ -747,7 +748,6 @@
         const saved = fixSettings(data.S);
         delete saved.doorHinge; // doors used to be flippable; they're fixed now
         delete saved.snap; delete saved.snapDist; // snapping was removed
-        if (!(data.v >= 5) && saved.rtN === 6) delete saved.rtN; // the round table's old default (now 12)
         S = { ...DEFAULTS, ...saved };
         tables = sanitizeTables(data.tables, !(data.v >= 4));
       } else {
