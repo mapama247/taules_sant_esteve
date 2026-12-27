@@ -96,7 +96,6 @@ details[open] summary { margin-bottom: .6rem; }
 .pal-item { min-width: 0; }
 .pal-item.wide { grid-column: 1 / -1; flex-direction: row; justify-content: flex-start; gap: .8rem; padding: .5rem .8rem; }
 .pal-item.wide .pal-table.v { width: 13px; height: 32px; flex-shrink: 0; }
-.pal-table.custom { background: #a8743f; border-color: #5e3d20; } /* rectangular table: a darker wood */
 .pal-round { width: 26px; height: 26px; flex-shrink: 0; border-radius: 50%; background: #a8743f; border: 2px solid #5e3d20; }
 /* seat and people counts: two digits */
 .fdims input[data-key=rtN], .fdims input[data-key=ctSL], .fdims input[data-key=ctSS] { width: 2.4em; }
@@ -128,8 +127,8 @@ details[open] summary { margin-bottom: .6rem; }
 .pal-item:active { cursor: grabbing; }
 .pal-table {
   display: block;
-  background: #c8955a;
-  border: 2px solid #7a5230;
+  background: #a8743f;
+  border: 2px solid #5e3d20;
   border-radius: 3px;
 }
 .pal-table.v { width: 19px; height: 46px; }
@@ -233,8 +232,7 @@ label.check { display: flex; align-items: center; gap: .45rem; font-size: .88rem
 /* SVG */
 .tbl { cursor: grab; }
 .tbl.dragging { cursor: grabbing; }
-.tbl .top { fill: #c8955a; stroke: #7a5230; stroke-width: 1.5; }
-.tbl.custom .top { fill: #a8743f; stroke: #5e3d20; }
+.tbl .top { fill: #a8743f; stroke: #5e3d20; stroke-width: 1.5; } /* every table the same wood */
 /* selected: solid blue outline with a soft blue halo */
 .tbl.sel .top { stroke: var(--accent); stroke-width: 4; }
 .tbl .halo { fill: rgba(47, 111, 181, .18); stroke: none; }
@@ -293,7 +291,7 @@ label.check { display: flex; align-items: center; gap: .45rem; font-size: .88rem
 
 .door:hover path { fill-opacity: .55; }
 .marquee { fill: rgba(47, 111, 181, .1); stroke: #2f6fb5; stroke-width: 1.5; stroke-dasharray: 6 4; pointer-events: none; }
-.grp { fill: none; stroke: #7a5230; stroke-width: 1.5; stroke-dasharray: 3 4; opacity: .55; pointer-events: none; }
+.grp { fill: none; stroke: #5e3d20; stroke-width: 1.5; stroke-dasharray: 3 4; opacity: .55; pointer-events: none; }
 .grp.on { stroke: var(--accent); opacity: 1; stroke-width: 2; }
 .tbl.furn .top { fill: #5f5f5f; stroke: #2f2f2f; }
 .tbl.furn.warn .top { stroke: var(--danger); }

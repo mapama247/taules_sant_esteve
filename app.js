@@ -1176,7 +1176,6 @@
       const { t, r } = a;
       const cls = ['tbl'];
       if (isFurn(t)) cls.push('furn');
-      if (isCustom(t) || isRound(t)) cls.push('custom'); // rectangular and round tables: darker wood
       if (sel.has(t.id)) cls.push('sel');
       if (a.warn.size) cls.push('warn');
       if (drag && drag.moving.has(t)) cls.push('dragging');
