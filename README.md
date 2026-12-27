@@ -41,6 +41,7 @@ Layouts in the repo's [`layouts/`](layouts/) folder appear in the **Desades…**
 
 - **Desa, connected to GitHub.** Click "connecta amb GitHub" under the buttons and paste a GitHub token. From then on, **Desa** commits the layout straight to `layouts/<name>.json` (saving again under the same name updates it). The token is kept only in that browser; "desconnecta" forgets it. To make one: GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token, with *Repository access: Only select repositories* → this repo, and *Permissions → Contents: Read and write*.
 - **Exportar** downloads the layout as a `.json` file to upload into `layouts/` by hand.
+- **PDF** opens the browser's print window: pick «Desa com a PDF». The page holds only the plan, as large as an A4 sheet allows, with no title, counter or browser header and footer. The layout's name, if typed, becomes the file name.
 
 Without a connection, **Desa** saves only in the current browser. The site finds the files through the GitHub API, so the repo must be public. New layouts are listed straight away in the browser that saved them, and for everyone else once GitHub Pages has redeployed (a minute or two).
 

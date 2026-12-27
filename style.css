@@ -291,11 +291,14 @@ label.check { display: flex; align-items: center; gap: .45rem; font-size: .88rem
   .brand h1 { white-space: nowrap; font-size: min(15px, calc((100vw - 154px) / 14)); }
 }
 
+/* PDF / print: only the plan, as large as the page allows. No page margin, so
+   the browser adds no date, title, address or page number around it. */
+@page { size: A4 portrait; margin: 0; }
 @media print {
-  header { border: 0; }
-  #counter { left: 50%; }
-  #panel, #toolbar, #toast { display: none !important; }
-  main, #stage { height: 85vh; }
+  html, body { height: 100%; background: #fff; }
+  header, #panel, #toolbar, #toast { display: none !important; }
+  main { height: 100vh; }
+  #stage { height: 100vh; padding: 6mm; }
 }
 
 .door:hover path { fill-opacity: .55; }
