@@ -115,15 +115,12 @@
     : (t.rot ? { w: tWid(t), h: tLen(t) } : { w: tLen(t), h: tWid(t) }));
   const dimsOf = (t) => dims(t);
   const isIkea = (t) => !isFurn(t) && !isRound(t) && !isCustom(t);
-  // The name drawn on a table of the house: "Taula menjador", or "T. menjador"
-  // when the full name is wider than the table (11 px text, about 6 px a letter).
-  const TNAME_PX = 11 * 0.6;
-  function labelOf(t, width) {
+  // The name drawn on a table of the house: always the short form, "T. menjador",
+  // so it fits on every table whatever its size or how it's turned.
+  function labelOf(t) {
     if (isFurn(t)) return t.nm || '';
     const base = t.nm ? t.nm.toLowerCase() : isIkea(t) ? 'plegable' : '';
-    if (!base) return '';
-    const full = `Taula ${base}`;
-    return width == null || full.length * TNAME_PX <= width - 6 ? full : `T. ${base}`;
+    return base ? `T. ${base}` : '';
   }
   const customOf = (t) => (isCustom(t) ? { tl: t.tl, tw: t.tw, sl: t.sl, ss: t.ss } : {});
   const specOf = (t) => ({ ...(t.nm ? { nm: t.nm } : {}), ...(isFurn(t) ? { kind: 'f', w: t.w, h: t.h } : {}), ...(isRound(t) ? { kind: 'c', n: t.n, cp: t.cp } : {}), ...customOf(t), rot: t.rot, ...(t.a ? { a: t.a } : {}), ...(t.nc ? { nc: [...t.nc] } : {}) });
@@ -1210,7 +1207,7 @@
         }
       }
       const WARN_TEXT = { overlap: 'se solapa amb un altre element', outside: 'és fora de la sala', margin: 'és dins el marge de pas', door: 'tapa una porta' };
-      const what = t.nm ? `${labelOf(t)} (${isFurn(t) ? `${t.w} × ${t.h}` : `${t.tl} × ${t.tw}`} cm)`
+      const what = t.nm ? `${isFurn(t) ? t.nm : `Taula ${t.nm.toLowerCase()}`} (${isFurn(t) ? `${t.w} × ${t.h}` : `${t.tl} × ${t.tw}`} cm)`
         : isFurn(t) ? `Moble de ${t.w} × ${t.h} cm` : isCustom(t) ? `Taula de ${t.tl} × ${t.tw} cm`
         : isRound(t) ? `Taula rodona de Ø ${r.w} cm (${t.n} persones, ${t.cp} cm cadascuna)` : 'Aquesta taula';
       const tip = a.warn.size ? `<title>${what} ${[...a.warn].map((k) => WARN_TEXT[k]).join(', ')}</title>` : isFurn(t) ? `<title>${what} (doble clic per canviar-ne la mida)</title>` : isCustom(t) || isRound(t) ? `<title>${what}</title>` : '';
@@ -1226,9 +1223,9 @@
           : isRound(t) // round table: the people count, and its diameter below
             ? `<g${upright}><text class="cnt" x="${r.x + r.w / 2}" y="${r.y + r.h / 2 - 7}">${a.count}</text>` +
               `<text class="diam" x="${r.x + r.w / 2}" y="${r.y + r.h / 2 + 11}">Ø ${r.w} cm</text></g>`
-            : labelOf(t) // a table of the house: the count, and its name below (as wide as fits)
+            : labelOf(t) // a table of the house: the count, and its name below
               ? `<g${upright}><text class="cnt" x="${r.x + r.w / 2}" y="${r.y + r.h / 2 - 7}">${a.count}</text>` +
-                `<text class="tname" x="${r.x + r.w / 2}" y="${r.y + r.h / 2 + 11}">${esc(labelOf(t, r.w))}</text></g>`
+                `<text class="tname" x="${r.x + r.w / 2}" y="${r.y + r.h / 2 + 11}">${esc(labelOf(t))}</text></g>`
               : `<text class="cnt" x="${r.x + r.w / 2}" y="${r.y + r.h / 2}"${upright}>${a.count}</text>`) + `</g>`);
     }
 
