@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Planificador Taules St. Esteve</title>
-  <link rel="stylesheet" href="style.css?v=96">
+  <link rel="stylesheet" href="style.css?v=97">
 </head>
 <body>
   <header>
@@ -20,13 +20,24 @@
   <main>
     <aside id="panel">
       <section>
-        <h2>Afegeix elements</h2>
+        <h2>Afegir taules</h2>
         <div class="palette">
           <div class="pal-item wide" data-kind="t" title="Arrossega-la a la sala, o fes-hi clic">
             <span class="pal-table v"></span>
             <span class="furn-txt">Taula plegable ikea
-              <span class="fdims" id="defTableInfo"></span>
-              <span class="fdims" id="defTableSeats"></span>
+              <span class="fdims"><span id="defTableInfo"></span> · <span id="defTableSeats"></span></span>
+            </span>
+          </div>
+          <div class="pal-item wide" data-preset="menjador" title="Arrossega-la a la sala, o fes-hi clic">
+            <span class="pal-table v custom"></span>
+            <span class="furn-txt">Taula menjador
+              <span class="fdims">160 × 78,5 cm · 8 places</span>
+            </span>
+          </div>
+          <div class="pal-item wide" data-preset="terrassa" title="Arrossega-la a la sala, o fes-hi clic">
+            <span class="pal-table v custom"></span>
+            <span class="furn-txt">Taula terrassa (estesa)
+              <span class="fdims">230 × 100 cm · 10 places</span>
             </span>
           </div>
           <div class="pal-item wide" data-kind="ct" title="Indica la mida i els seients, i després arrossega-la a la sala o fes-hi clic">
@@ -62,6 +73,32 @@
                 </span>
               </span>
             </span>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h2>Afegir mobles</h2>
+        <div class="palette">
+          <div class="pal-item wide furn" data-preset="sofa" title="Arrossega’l a la sala, o fes-hi clic">
+            <span class="pal-furn"></span>
+            <span class="furn-txt">Sofà <span class="fdims">215 × 95 cm</span></span>
+          </div>
+          <div class="pal-item wide furn" data-preset="centre" title="Arrossega-la a la sala, o fes-hi clic">
+            <span class="pal-furn"></span>
+            <span class="furn-txt">Taula centre <span class="fdims">93 × 93 cm</span></span>
+          </div>
+          <div class="pal-item wide furn" data-preset="tocadiscos" title="Arrossega’l a la sala, o fes-hi clic">
+            <span class="pal-furn"></span>
+            <span class="furn-txt">Tocadiscos <span class="fdims">75 × 37,5 cm</span></span>
+          </div>
+          <div class="pal-item wide furn" data-preset="tv" title="Arrossega-la a la sala, o fes-hi clic">
+            <span class="pal-furn"></span>
+            <span class="furn-txt">TV <span class="fdims">120 × 60 cm</span></span>
+          </div>
+          <div class="pal-item wide furn" data-preset="bufet" title="Arrossega’l a la sala, o fes-hi clic">
+            <span class="pal-furn"></span>
+            <span class="furn-txt">Bufet <span class="fdims">160 × 45 cm</span></span>
           </div>
           <div class="pal-item wide furn" data-kind="f" title="Indica la mida i després arrossega’l a la sala o fes-hi clic">
             <span class="pal-furn"></span>
@@ -153,6 +190,6 @@
     <p class="fe-note" id="feNote" hidden></p>
   </div>
   <div id="toast" role="status"></div>
-  <script src="app.js?v=96"></script>
+  <script src="app.js?v=97"></script>
 </body>
 </html>

@@ -47,9 +47,23 @@
   // What a first-time visitor finds in the room: the furniture that is
   // usually there. It can be moved or deleted like any other element.
   const DEFAULT_LAYOUT = [
-    { kind: 'f', w: 120, h: 60, rot: 1, x: 345, y: 245 }, // TV cabinet: against the right wall, above the fireplace
-    { kind: 'f', w: 160, h: 45, rot: 0, x: 125, y: 6 },   // 160 × 45 piece along the top wall
+    { kind: 'f', nm: 'TV', w: 120, h: 60, rot: 1, x: 345, y: 245 }, // TV cabinet: against the right wall, above the fireplace
+    { kind: 'f', nm: 'Bufet', w: 160, h: 45, rot: 0, x: 125, y: 6 }, // along the top wall
   ];
+
+  // The tables and furniture of the house, ready to add without measuring.
+  // nm is the name shown on the plan. Tables go in lengthwise, like the IKEA one.
+  const PRESETS = {
+    menjador: { nm: 'Menjador', rot: 1, tl: 160, tw: 78.5, sl: 3, ss: 1 },
+    terrassa: { nm: 'Terrassa', rot: 1, tl: 230, tw: 100, sl: 4, ss: 1 },
+    sofa: { kind: 'f', nm: 'Sofà', w: 215, h: 95, rot: 0 },
+    centre: { kind: 'f', nm: 'Taula centre', w: 93, h: 93, rot: 0 },
+    tocadiscos: { kind: 'f', nm: 'Tocadiscos', w: 75, h: 37.5, rot: 0 },
+    tv: { kind: 'f', nm: 'TV', w: 120, h: 60, rot: 0 },
+    bufet: { kind: 'f', nm: 'Bufet', w: 160, h: 45, rot: 0 },
+  };
+  // Layouts saved before elements had names: the two usual pieces get theirs back.
+  const LEGACY_NAMES = [{ w: 120, h: 60, nm: 'TV' }, { w: 160, h: 45, nm: 'Bufet' }];
 
   const GRID = 5;            // search step when looking for a free spot
   const PAD = 38;            // svg padding above and below the room (room for the rulers)
@@ -98,8 +112,10 @@
     ? (t.rot ? { w: t.h, h: t.w } : { w: t.w, h: t.h })
     : (t.rot ? { w: tWid(t), h: tLen(t) } : { w: tLen(t), h: tWid(t) }));
   const dimsOf = (t) => dims(t);
+  const isIkea = (t) => !isFurn(t) && !isRound(t) && !isCustom(t);
+  const labelOf = (t) => t.nm || (isIkea(t) ? 'Ikea' : ''); // the name drawn on the plan
   const customOf = (t) => (isCustom(t) ? { tl: t.tl, tw: t.tw, sl: t.sl, ss: t.ss } : {});
-  const specOf = (t) => ({ ...(isFurn(t) ? { kind: 'f', w: t.w, h: t.h } : {}), ...(isRound(t) ? { kind: 'c', n: t.n, cp: t.cp } : {}), ...customOf(t), rot: t.rot, ...(t.a ? { a: t.a } : {}), ...(t.nc ? { nc: [...t.nc] } : {}) });
+  const specOf = (t) => ({ ...(t.nm ? { nm: t.nm } : {}), ...(isFurn(t) ? { kind: 'f', w: t.w, h: t.h } : {}), ...(isRound(t) ? { kind: 'c', n: t.n, cp: t.cp } : {}), ...customOf(t), rot: t.rot, ...(t.a ? { a: t.a } : {}), ...(t.nc ? { nc: [...t.nc] } : {}) });
 
   // Removed chairs are stored per table as seat keys ('top0', 'left2', …),
   // named after the side of the unrotated footprint. When a turn relabels the
@@ -630,7 +646,7 @@
   }
 
   function save() {
-    try { localStorage.setItem(LS_STATE, JSON.stringify({ v: 3, S, tables })); } catch (e) { /* ignore */ }
+    try { localStorage.setItem(LS_STATE, JSON.stringify({ v: 4, S, tables })); } catch (e) { /* ignore */ }
   }
 
   // Settings saved before the fireplace was measured (it was estimated at
@@ -649,9 +665,12 @@
     return out;
   }
 
-  function sanitizeTables(arr) {
+  // legacy: saved before elements had names (v < 4)
+  function sanitizeTables(arr, legacy) {
     return (arr || []).map((t, i) => ({
       id: i + 1, x: Number(t.x) || 0, y: Number(t.y) || 0, rot: t.rot ? 1 : 0,
+      ...(t.kind !== 'c' && typeof t.nm === 'string' && t.nm.trim() ? { nm: t.nm.trim().slice(0, 40) } : {}),
+      ...(legacy && t.kind === 'f' && !t.nm ? (({ nm }) => (nm ? { nm } : {}))(LEGACY_NAMES.find((n) => n.w === Number(t.w) && n.h === Number(t.h)) || {}) : {}),
       ...(t.g ? { g: Number(t.g) } : {}),
       ...(Number(t.a) ? { a: round1(Math.max(-45, Math.min(45, Number(t.a)))) } : {}),
       ...(t.kind === 'f' ? { kind: 'f', w: Math.max(5, Number(t.w) || 60), h: Math.max(5, Number(t.h) || 60) } : {}),
@@ -681,9 +700,9 @@
       if (NOT_SHARED.includes(k) || JSON.stringify(S[k]) === JSON.stringify(DEFAULTS[k])) continue;
       s[k] = S[k];
     }
-    return { ...(Object.keys(s).length ? { s } : {}), t: tables.map((t) => (isFurn(t) ? [round1(t.x), round1(t.y), t.rot, t.g || 0, t.w, t.h, ...(t.a ? [t.a] : [])]
+    return { v: 4, ...(Object.keys(s).length ? { s } : {}), t: tables.map((t) => (isFurn(t) ? [round1(t.x), round1(t.y), t.rot, t.g || 0, t.w, t.h, ...(t.nm ? [t.a || 0, t.nm] : t.a ? [t.a] : [])]
       : isRound(t) ? [round1(t.x), round1(t.y), t.rot, t.g || 0, t.a || 0, t.nc || null, { c: [t.n, t.cp] }]
-      : isCustom(t) ? [round1(t.x), round1(t.y), t.rot, t.g || 0, t.a || 0, t.nc || null, [t.tl, t.tw, t.sl, t.ss]]
+      : isCustom(t) ? [round1(t.x), round1(t.y), t.rot, t.g || 0, t.a || 0, t.nc || null, [t.tl, t.tw, t.sl, t.ss], ...(t.nm ? [t.nm] : [])]
       : t.nc ? [round1(t.x), round1(t.y), t.rot, t.g || 0, t.a || 0, t.nc]
       : t.a ? [round1(t.x), round1(t.y), t.rot, t.g || 0, t.a] : t.g ? [round1(t.x), round1(t.y), t.rot, t.g] : [round1(t.x), round1(t.y), t.rot])) };
   }
@@ -712,7 +731,7 @@
 
   function applyShared(data) {
     S = { ...DEFAULTS, ...fixSettings(data.s) };
-    tables = sanitizeTables((data.t || []).map((a) => ({ x: a[0], y: a[1], rot: a[2], g: a[3], ...(a.length >= 6 && typeof a[5] === 'number' ? { kind: 'f', w: a[4], h: a[5], a: a[6] } : { a: a[4], nc: a[5], ...(Array.isArray(a[6]) ? { tl: a[6][0], tw: a[6][1], sl: a[6][2], ss: a[6][3] } : {}), ...(a[6] && Array.isArray(a[6].c) ? { kind: 'c', n: a[6].c[0], cp: a[6].c[1] } : {}) }) })));
+    tables = sanitizeTables((data.t || []).map((a) => ({ x: a[0], y: a[1], rot: a[2], g: a[3], nm: a[7], ...(a.length >= 6 && typeof a[5] === 'number' ? { kind: 'f', w: a[4], h: a[5], a: a[6] } : { a: a[4], nc: a[5], ...(Array.isArray(a[6]) ? { tl: a[6][0], tw: a[6][1], sl: a[6][2], ss: a[6][3] } : {}), ...(a[6] && Array.isArray(a[6].c) ? { kind: 'c', n: a[6].c[0], cp: a[6].c[1] } : {}) }) })), !data.v);
     nextId = tables.length + 1;
     sel = new Set();
     history.replaceState(null, '', location.pathname + location.search);
@@ -728,7 +747,7 @@
         delete saved.doorHinge; // doors used to be flippable; they're fixed now
         delete saved.snap; delete saved.snapDist; // snapping was removed
         S = { ...DEFAULTS, ...saved };
-        tables = sanitizeTables(data.tables);
+        tables = sanitizeTables(data.tables, !(data.v >= 4));
       } else {
         tables = sanitizeTables(DEFAULT_LAYOUT); // first visit
       }
@@ -790,7 +809,7 @@
           if (!r.ok) return;
           const d = await r.json();
           if (!d || !Array.isArray(d.tables)) return;
-          found[f] = { name: String(d.name || f.replace(/\.json$/i, '')), S: d.S || {}, tables: d.tables, seats: d.seats };
+          found[f] = { name: String(d.name || f.replace(/\.json$/i, '')), v: d.v, S: d.S || {}, tables: d.tables, seats: d.seats };
         } catch (e) { /* skip a broken file */ }
       }));
       repoLayouts = found;
@@ -869,6 +888,7 @@
     const t = { id: nextId++, x: round1(p.x), y: round1(p.y), rot: spec.rot ? 1 : 0 };
     if (isFurn(spec)) Object.assign(t, { kind: 'f', w: spec.w, h: spec.h });
     if (isRound(spec)) Object.assign(t, { kind: 'c', n: spec.n, cp: spec.cp });
+    if (spec.nm) t.nm = spec.nm;
     if (spec.a) t.a = spec.a;
     if (spec.nc && spec.nc.length) t.nc = [...spec.nc];
     if (isCustom(spec)) Object.assign(t, customOf(spec));
@@ -1053,6 +1073,17 @@
   window.addEventListener('beforeprint', () => { viewBeforePrint = view; view = null; render(); });
   window.addEventListener('afterprint', () => { view = viewBeforePrint; render(); });
 
+  // A piece of furniture's name, as large as fits (up to 14 px), turned
+  // upright along a tall narrow piece when it fits better that way.
+  function nameText(name, r, upright, cls) {
+    const cx = r.x + r.w / 2, cy = r.y + r.h / 2, len = Math.max(2, [...name].length) * 0.6;
+    const flat = Math.min(14, (r.w - 6) / len, r.h * 0.6), tall = Math.min(14, (r.h - 6) / len, r.w * 0.6);
+    const turn = tall > flat * 1.2, fs = Math.max(6, Math.round((turn ? tall : flat) * 10) / 10);
+    const tf = turn ? ` transform="rotate(-90 ${cx} ${cy})"` : '';
+    const inner = `<text class="${cls}" x="${cx}" y="${cy}" font-size="${fs}"${tf}>${esc(name)}</text>`;
+    return upright ? `<g${upright}>${inner}</g>` : inner;
+  }
+
   function render() {
     const W = S.roomW, L = S.roomL;
     const A = analyse();
@@ -1167,7 +1198,8 @@
         }
       }
       const WARN_TEXT = { overlap: 'se solapa amb un altre element', outside: 'és fora de la sala', margin: 'és dins el marge de pas', door: 'tapa una porta' };
-      const what = isFurn(t) ? `Moble de ${t.w} × ${t.h} cm` : isCustom(t) ? `Taula de ${t.tl} × ${t.tw} cm`
+      const what = t.nm ? `${isFurn(t) ? '' : 'Taula '}${t.nm} (${isFurn(t) ? `${t.w} × ${t.h}` : `${t.tl} × ${t.tw}`} cm)`
+        : isFurn(t) ? `Moble de ${t.w} × ${t.h} cm` : isCustom(t) ? `Taula de ${t.tl} × ${t.tw} cm`
         : isRound(t) ? `Taula rodona de Ø ${r.w} cm (${t.n} persones, ${t.cp} cm cadascuna)` : 'Aquesta taula';
       const tip = a.warn.size ? `<title>${what} ${[...a.warn].map((k) => WARN_TEXT[k]).join(', ')}</title>` : isFurn(t) ? `<title>${what} (doble clic per canviar-ne la mida)</title>` : isCustom(t) || isRound(t) ? `<title>${what}</title>` : '';
       const halo = sel.has(t.id) ? `<rect class="halo" x="${r.x - 7}" y="${r.y - 7}" width="${r.w + 14}" height="${r.h + 14}" rx="${isRound(t) ? r.w / 2 + 7 : 8}"/>` : '';
@@ -1177,11 +1209,15 @@
         (isRound(t) ? `<circle class="top" cx="${r.x + r.w / 2}" cy="${r.y + r.h / 2}" r="${r.w / 2}"/>`
           : `<rect class="top" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="3"/>`) +
         (isFurn(t)
-          ? (Math.min(r.w, r.h) >= 30 ? `<text class="dim" x="${r.x + r.w / 2}" y="${r.y + r.h / 2}" font-size="${Math.min(14, r.w / 5)}"${upright}>${t.w}×${t.h}</text>` : '')
+          ? (t.nm ? nameText(t.nm, r, upright, 'fname')
+            : Math.min(r.w, r.h) >= 30 ? `<text class="dim" x="${r.x + r.w / 2}" y="${r.y + r.h / 2}" font-size="${Math.min(14, r.w / 5)}"${upright}>${t.w}×${t.h}</text>` : '')
           : isRound(t) // round table: the people count, and its diameter below
             ? `<g${upright}><text class="cnt" x="${r.x + r.w / 2}" y="${r.y + r.h / 2 - 7}">${a.count}</text>` +
               `<text class="diam" x="${r.x + r.w / 2}" y="${r.y + r.h / 2 + 11}">Ø ${r.w} cm</text></g>`
-            : `<text class="cnt" x="${r.x + r.w / 2}" y="${r.y + r.h / 2}"${upright}>${a.count}</text>`) + `</g>`);
+            : labelOf(t) // a table of the house: the count, and its name below
+              ? `<g${upright}><text class="cnt" x="${r.x + r.w / 2}" y="${r.y + r.h / 2 - 7}">${a.count}</text>` +
+                `<text class="tname" x="${r.x + r.w / 2}" y="${r.y + r.h / 2 + 11}">${esc(labelOf(t))}</text></g>`
+              : `<text class="cnt" x="${r.x + r.w / 2}" y="${r.y + r.h / 2}"${upright}>${a.count}</text>`) + `</g>`);
     }
 
     // dashed outline around each group, so you can see what belongs together
@@ -1370,8 +1406,9 @@
       // and add the element only on a plain tap. Mouse and pen can drag it.
       const touch = e.pointerType === 'touch';
       if (!touch) e.preventDefault();
-      const kind = el.dataset.kind;
-      const spec = kind === 'f'
+      const kind = el.dataset.kind, preset = PRESETS[el.dataset.preset];
+      const spec = preset ? { ...preset }
+        : kind === 'f'
         ? { kind: 'f', w: Math.max(5, S.furnW || 60), h: Math.max(5, S.furnL || 60), rot: 0 }
         : kind === 'rt' // round table
           ? { kind: 'c', n: Math.max(1, Math.min(40, Math.floor(S.rtN || 6))), cp: Math.max(20, Math.min(200, S.rtCP || 60)), rot: 0 }
@@ -1487,23 +1524,26 @@
   let lastPressed = null; // the element last pressed: the one Mida resizes when a group is selected
   const feBox = $('#furnEdit'), feW = $('#feW'), feL = $('#feL'), feS1 = $('#feS1'), feS2 = $('#feS2');
 
+  const sizeOf = (t) => (isFurn(t) ? [t.w, t.h] : isCustom(t) ? [t.tl, t.tw] : null);
+
   function openFurnEdit(t) {
     closeFurnEdit();
     sel = new Set([...sel].includes(t.id) ? sel : [t.id]);
     chairSel = null;
     const mode = isFurn(t) ? 'f' : isRound(t) ? 'c' : isCustom(t) ? 'ct' : 'ikea';
-    furnEdit = { id: t.id, before: snapshot(), mode };
+    furnEdit = { id: t.id, before: snapshot(), mode, nm: t.nm, size: JSON.stringify(sizeOf(t)) };
     const d = dims(t); // sizes as seen on the plan: width left to right, length top to bottom
+    const named = t.nm ? `Si en canvies la mida, deixa de ser «${t.nm}».` : '';
     const set = (title, a, x, b, u, seats, note) => {
       $('#feTitle').textContent = title;
       feW.value = a; $('#feX').textContent = x; feL.value = b; $('#feU').textContent = u;
       $('#feSeats').hidden = !seats;
       $('#feNote').hidden = !note; $('#feNote').textContent = note || '';
     };
-    if (mode === 'f') set('Mida del moble', d.w, '×', d.h, 'cm');
+    if (mode === 'f') set(t.nm || 'Mida del moble', d.w, '×', d.h, 'cm', false, named);
     else if (mode === 'c') set('Taula rodona', t.n, 'persones ·', t.cp, 'cm/persona');
-    else set(mode === 'ikea' ? 'Taula plegable ikea' : 'Taula rectangular', d.w, '×', d.h, 'cm', true,
-      mode === 'ikea' ? 'Si la canvies, passa a ser una taula rectangular.' : '');
+    else set(mode === 'ikea' ? 'Taula plegable ikea' : t.nm ? `Taula ${t.nm.toLowerCase()}` : 'Taula rectangular', d.w, '×', d.h, 'cm', true,
+      mode === 'ikea' ? 'Si la canvies, passa a ser una taula rectangular.' : named);
     if (mode === 'ct') { feS1.value = t.sl; feS2.value = t.ss; }
     if (mode === 'ikea') { feS1.value = S.seatsLong; feS2.value = S.seatsShort; }
     feW.min = mode === 'c' ? 1 : 5; feL.min = mode === 'c' ? 20 : 5;
@@ -1547,6 +1587,8 @@
       // the plan's width runs along the table's length unless it is turned
       Object.assign(t, t.rot ? { tl: b, tw: a } : { tl: a, tw: b }, { sl: Math.min(20, Math.floor(s1)), ss: Math.min(20, Math.floor(s2)) });
     }
+    // a named piece keeps its name only while it keeps its size (the seats may change)
+    if (furnEdit.nm) { if (JSON.stringify(sizeOf(t)) === furnEdit.size) t.nm = furnEdit.nm; else delete t.nm; }
     const d = dims(t);
     t.x = round1(c.x - d.w / 2); t.y = round1(c.y - d.h / 2);
     render();
@@ -1650,7 +1692,7 @@
     commit(before); render();
   };
 
-  const layoutFile = (name) => ({ app: 'taules-sant-esteve', v: 3, name, saved: new Date().toISOString().slice(0, 10), seats: analyse().total, S: fixSettings(S), tables });
+  const layoutFile = (name) => ({ app: 'taules-sant-esteve', v: 4, name, saved: new Date().toISOString().slice(0, 10), seats: analyse().total, S: fixSettings(S), tables });
 
   $('#btnSave').onclick = async () => {
     const name = $('#layoutName').value.trim();
@@ -1664,7 +1706,7 @@
       try {
         const data = layoutFile(name);
         await saveToRepo(name, data);
-        repoLayouts[file] = { name, S: data.S, tables: JSON.parse(JSON.stringify(tables)), seats: data.seats };
+        repoLayouts[file] = { name, v: 4, S: data.S, tables: JSON.parse(JSON.stringify(tables)), seats: data.seats };
         refreshLayoutList('r:' + file);
         toast(`S’ha desat «${name}» al repositori`);
       } catch (e) {
@@ -1674,7 +1716,7 @@
     }
     const layouts = getLayouts();
     if (layouts[name] && !confirm(`Vols sobreescriure la distribució desada «${name}»?`)) return;
-    layouts[name] = { tables, S, seats: analyse().total, saved: Date.now() };
+    layouts[name] = { v: 4, tables, S, seats: analyse().total, saved: Date.now() };
     setLayouts(layouts);
     refreshLayoutList('l:' + name);
     toast(`S’ha desat «${name}»`);
@@ -1691,7 +1733,7 @@
     const name = l.name;
     const before = snapshot();
     S = { ...DEFAULTS, ...fixSettings(l.S) };
-    tables = sanitizeTables(l.tables);
+    tables = sanitizeTables(l.tables, !(l.v >= 4));
     nextId = tables.length + 1;
     sel = new Set();
     $('#layoutName').value = name;
