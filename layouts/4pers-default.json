@@ -1,0 +1,103 @@
+{
+  "app": "taules-sant-esteve",
+  "v": 4,
+  "name": "4pers_default",
+  "saved": "2026-12-27",
+  "seats": 4,
+  "S": {
+    "tableL": 180,
+    "tableW": 74,
+    "margin": 45,
+    "chairSize": 34,
+    "showChairs": true,
+    "furnW": 55,
+    "furnL": 55,
+    "ctL": 160,
+    "ctW": 78.5,
+    "ctSL": 2,
+    "ctSS": 0,
+    "showDoorL": true,
+    "showDoorR": false
+  },
+  "tables": [
+    {
+      "id": 1,
+      "x": 345,
+      "y": 245,
+      "rot": 1,
+      "nm": "TV",
+      "kind": "f",
+      "w": 120,
+      "h": 60
+    },
+    {
+      "id": 2,
+      "x": 140,
+      "y": 4,
+      "rot": 0,
+      "nm": "Bufet",
+      "kind": "f",
+      "w": 160,
+      "h": 45
+    },
+    {
+      "id": 6,
+      "x": 328,
+      "y": 8,
+      "rot": 0,
+      "kind": "f",
+      "w": 75,
+      "h": 37.5,
+      "nm": "Tocadiscos"
+    },
+    {
+      "id": 7,
+      "x": 9,
+      "y": 137,
+      "rot": 0,
+      "kind": "f",
+      "w": 55,
+      "h": 55
+    },
+    {
+      "id": 8,
+      "x": 7,
+      "y": 202,
+      "rot": 1,
+      "kind": "f",
+      "w": 215,
+      "h": 95,
+      "nm": "Sofà"
+    },
+    {
+      "id": 9,
+      "x": 70,
+      "y": 103,
+      "rot": 0,
+      "kind": "f",
+      "w": 215,
+      "h": 95,
+      "nm": "Sofà"
+    },
+    {
+      "id": 10,
+      "x": 144,
+      "y": 259,
+      "rot": 0,
+      "kind": "f",
+      "w": 93,
+      "h": 93,
+      "nm": "Taula centre"
+    },
+    {
+      "id": 11,
+      "x": 88,
+      "y": 543,
+      "rot": 0,
+      "tl": 160,
+      "tw": 78.5,
+      "sl": 2,
+      "ss": 0
+    }
+  ]
+}
