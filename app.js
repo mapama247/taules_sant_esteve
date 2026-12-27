@@ -1332,9 +1332,18 @@
     return { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.abs(x1 - x0), h: Math.abs(y1 - y0) };
   }
 
+  // Pressing on the plan or on a palette card doesn't move the focus by itself
+  // (preventDefault), so take it out of any size box typed into before: else
+  // Delete, Backspace, R or the arrows would edit that box instead of the plan.
+  function leaveFields() {
+    const a = document.activeElement;
+    if (a && a !== document.body && a.matches('input, select, textarea') && !feBox.contains(a)) a.blur();
+  }
+
   svg.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     e.preventDefault();
+    leaveFields();
     const additive = e.ctrlKey || e.metaKey || e.shiftKey;
     if (e.target.closest('[data-rot-handle]')) {
       const list = selected();
@@ -1443,6 +1452,7 @@
       // and add the element only on a plain tap. Mouse and pen can drag it.
       const touch = e.pointerType === 'touch';
       if (!touch) e.preventDefault();
+      leaveFields();
       const kind = el.dataset.kind, preset = PRESETS[el.dataset.preset];
       const spec = preset ? { ...preset }
         : kind === 'f'
